@@ -84,16 +84,17 @@ jobs:
             libasound2-dev libpulse-dev libdrm-dev libgbm-dev libgl1-mesa-dev libegl1-mesa-dev libdbus-1-dev
       - name: Install build dependencies (macOS)
         if: runner.os == 'macOS'
-        run: |
-          brew install cmake boost
-          echo "BHPC_BOOST_ROOT=$(brew --prefix boost)" >> "$GITHUB_ENV"
-      - name: Boost (Windows)
-        if: runner.os == 'Windows'
+        # The runner images ship cmake. Boost comes as headers below: `brew install boost` builds it from source on
+        # the Intel runners (about an hour per job, December 2026).
+        run: command -v cmake >/dev/null || brew install cmake
+      - name: Boost (Windows, macOS)
+        if: runner.os != 'Linux'
         shell: bash
         run: |
           # Header-only Boost (dynarmic uses variant and icl): unpack boost/ into <root>/include, the layout
           # bhpc-cpu's build passes to CMake (BOOST_ROOT + Boost_INCLUDE_DIR=<root>/include).
-          root="$(cygpath -m "$RUNNER_TEMP")/boost"
+          root="$RUNNER_TEMP/boost"
+          if [[ "$RUNNER_OS" == Windows ]]; then root="$(cygpath -m "$RUNNER_TEMP")/boost"; fi
           mkdir -p "$root/include"
           curl -fsSL https://archives.boost.io/release/1.86.0/source/boost_1_86_0.tar.gz \
             | tar -xz -C "$root/include" --strip-components=1 boost_1_86_0/boost
