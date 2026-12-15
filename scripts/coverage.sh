@@ -16,7 +16,8 @@ cd "$(dirname "$0")/.."
 
 EXCLUDE='(/tests(_[a-z]+)?\.rs$|/crates/[^/]+/tests/|/testelf\.rs$|/third_party/)'
 
-mode=(--summary-only)
+# --show-missing-lines: a red gate names the lines (CI logs have nothing else to go by).
+mode=(--summary-only --show-missing-lines)
 if [[ "${1:-}" == "--html" ]]; then
   mode=(--html); shift
 elif [[ "${1:-}" == "--lcov" ]]; then
