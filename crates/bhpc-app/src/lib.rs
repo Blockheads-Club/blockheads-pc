@@ -12,6 +12,7 @@
 
 pub mod app;
 pub mod event;
+pub mod glpick;
 pub mod hud;
 pub mod metrics;
 pub mod pacer;

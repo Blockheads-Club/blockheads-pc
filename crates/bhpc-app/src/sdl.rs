@@ -171,6 +171,23 @@ pub fn capture_device_names() -> Result<Vec<String>, String> {
     Ok((0..n).filter_map(|i| audio.audio_capture_device_name(i).ok()).collect())
 }
 
+/// `glGetString(name)` of the current context ("?" when there is none or the driver has no answer).
+fn gl_string(name: u32) -> String {
+    type GetString = unsafe extern "C" fn(u32) -> *const std::ffi::c_char;
+    // SAFETY: SDL returns the driver's glGetString (or null); a context is current on this thread.
+    unsafe {
+        let f = sys::SDL_GL_GetProcAddress(c"glGetString".as_ptr());
+        if f.is_null() {
+            return "?".into();
+        }
+        let p = std::mem::transmute::<*mut std::ffi::c_void, GetString>(f)(name);
+        if p.is_null() {
+            return "?".into();
+        }
+        std::ffi::CStr::from_ptr(p).to_string_lossy().into_owned()
+    }
+}
+
 impl SdlBackend {
     /// Create a window with a GLES 2.0 (RGBA8, 24-bit depth, 8-bit stencil) drawable.
     pub fn new(cfg: &WindowConfig) -> Result<(SdlBackend, Arc<SdlGl>), String> {
@@ -185,13 +202,11 @@ impl SdlBackend {
         attr.set_stencil_size(8);
         attr.set_double_buffer(true);
         // OpenGL ES 2.0 where the host has it; otherwise a desktop compatibility context, whose GLSL the shaders
-        // are translated to (macOS has no ES at all, some Windows drivers lack WGL_EXT_create_context_es2_profile).
-        // BHPC_GL=es or BHPC_GL=desktop forces one.
-        let modes: &[bool] = match std::env::var("BHPC_GL").as_deref() {
-            Ok("desktop") => &[true],
-            Ok("es") => &[false],
-            _ => &[false, true],
-        };
+        // are translated to (macOS has no ES at all, some Windows drivers lack WGL_EXT_create_context_es2_profile,
+        // Intel's Windows ES driver freezes: see `glpick`). BHPC_GL=es or BHPC_GL=desktop forces one.
+        let env = std::env::var("BHPC_GL").ok();
+        let modes = crate::glpick::modes(env.as_deref());
+        let forced_es = env.as_deref() == Some("es");
         let mut chosen = None;
         let mut why = String::from("no OpenGL mode tried");
         for &desktop in modes {
@@ -226,14 +241,24 @@ impl SdlBackend {
                 why = format!("{} context: {}", if desktop { "OpenGL" } else { "OpenGL ES 2.0" }, sdl2::get_error());
                 continue;
             }
+            // The probe is current: ask its driver who it is.
+            let (vendor, renderer, version) = (gl_string(0x1F00), gl_string(0x1F01), gl_string(0x1F02));
             // SAFETY: as above.
             unsafe {
                 sys::SDL_GL_MakeCurrent(window.raw(), std::ptr::null_mut());
                 sys::SDL_GL_DeleteContext(probe);
             }
-            if desktop {
-                eprintln!("[sdl] no OpenGL ES 2.0 context on this host; using desktop OpenGL (translated shaders)");
+            if !desktop && modes.len() > 1 && crate::glpick::avoid_es(cfg!(windows), &vendor, forced_es) {
+                eprintln!("[sdl] {renderer} ({vendor}): its OpenGL ES driver can freeze, trying desktop OpenGL");
+                why = "OpenGL ES 2.0 avoided on this driver".into();
+                continue;
             }
+            if desktop && modes.len() > 1 {
+                eprintln!(
+                    "[sdl] no usable OpenGL ES 2.0 context on this host; using desktop OpenGL (translated shaders)"
+                );
+            }
+            eprintln!("{}", crate::glpick::driver_line(desktop, &vendor, &renderer, &version));
             chosen = Some((window, desktop));
             break;
         }

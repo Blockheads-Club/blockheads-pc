@@ -186,6 +186,9 @@ Umbrella rules: `../AGENTS.md`.
 - No OpenGL ES on the host (macOS, some Windows drivers): `bhpc-app/src/sdl.rs` falls back to a desktop
   compatibility context and `bhpc_gles::glsl::to_desktop` translates the shaders. `BHPC_GL=desktop` forces that path
   on Linux too (the headless smoke run passes with it).
+- Intel's Windows driver offers ES contexts, but `glDrawArrays` in them can spin forever (frozen game, one core busy,
+  #2); `bhpc-app/src/glpick.rs` makes Windows + Intel use desktop GL (`BHPC_GL=es` forces ES back). The chosen
+  context's driver is logged as `[sdl] OpenGL ES 2.0|desktop OpenGL: <renderer> (<vendor>), <version>`.
 - dynarmic on MSVC: the cmake crate replaces `CMAKE_<LANG>_FLAGS_RELEASE` (Visual Studio generator) with flags that
   have no `/O2`, so `buildcfg::cmake_defines` sets them itself; without that the JIT translator ran at /Od and the game
   started ~5x slower. Check `CMakeCache.txt` (`CMAKE_CXX_FLAGS_RELEASE`) or look for `fmtd.lib` in the dynarmic cache.
@@ -244,5 +247,6 @@ Umbrella rules: `../AGENTS.md`.
   last place from `bhpc_bionic::spots` (waiting in a scheduler wait, left one = host code, or running guest code at a
   slice boundary after a request), each with a symbolised backtrace; repeated every 20 s up to 3 times, then
   `[hang] frames came back` if they do. Minimised windows and loading do not count. `BHPC_HANG_WATCH=0` turns it off.
-- A thread stuck in host code (a GL driver call, a `std::sync` wait) shows as "not seen since it left ..."; for those
-  take a process dump (ProcDump on Windows) while it hangs.
+- A thread stuck in host code shows as "not seen since it left ...", followed by `now in host function X (call N)`
+  (`bhpc_cpu::hostspot`, set by every thunk call; the same N in two reports = the same call) and, in the frame path,
+  `step: ...` from `hostspot::note`. A driver call there (`glDrawArrays`, `eglSwapBuffers`) means the driver spins.
