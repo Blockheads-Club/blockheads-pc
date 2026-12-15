@@ -116,12 +116,16 @@ mod tests {
 
     const R: [u32; 16] = [7; 16];
 
+    fn ones() -> [u32; 16] {
+        [1; 16]
+    }
+
     #[test]
     fn nothing_is_recorded_until_enabled() {
         let s = Spots::default();
         s.waiting(1, "mutex", R);
         s.left(1);
-        s.slice(1, || R);
+        s.slice(1, ones);
         assert!(s.snapshot().is_empty());
         s.enable();
         s.waiting(1, "mutex", R);
@@ -146,17 +150,20 @@ mod tests {
     fn running_threads_answer_each_request_once() {
         let s = Spots::default();
         s.enable();
-        s.slice(0, || unreachable!("no request yet"));
+        s.slice(0, ones);
+        assert!(s.snapshot().is_empty(), "no request yet");
         let g = s.request();
         assert_eq!(g, 1);
-        s.slice(0, || [1; 16]);
-        s.slice(0, || unreachable!("this request was answered"));
+        s.slice(0, ones);
+        let first = s.snapshot()[0].at;
+        s.slice(0, ones);
+        assert_eq!(s.snapshot()[0].at, first, "this request was answered");
         let spot = &s.snapshot()[0];
         assert_eq!((spot.tid, &spot.state, spot.regs[0]), (0, &SpotState::Running, 1));
         // While recording is off a request records nothing.
         let off = Spots::default();
         off.request();
-        off.slice(2, || unreachable!("recording is off"));
+        off.slice(2, ones);
         assert!(off.snapshot().is_empty());
     }
 }

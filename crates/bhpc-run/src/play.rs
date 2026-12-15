@@ -2203,7 +2203,7 @@ fn finish(
         }
     }
     for a in sym {
-        eprintln!("[sym] {}", crate::apkrun::symbolize(&sess.linker, &sess.cpu, *a));
+        eprintln!("[sym] {}", crate::apkrun::symbolize_in(&sess.linker, sess.cpu.table(), *a));
     }
     r.swaps = flags.swaps.load(Ordering::SeqCst);
     {

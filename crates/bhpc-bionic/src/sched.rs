@@ -1540,8 +1540,11 @@ mod tests {
         // The waiter sets the flag just before its second wait: give it a moment to get there.
         let second = crate::spots::SpotState::Waiting("second wait".into());
         let deadline = Instant::now() + std::time::Duration::from_secs(5);
-        while sched.spots().snapshot().get(1).map(|s| &s.state) != Some(&second) && Instant::now() < deadline {
+        loop {
             std::thread::yield_now();
+            if sched.spots().snapshot().get(1).map(|s| &s.state) == Some(&second) || Instant::now() >= deadline {
+                break;
+            }
         }
         let spots = sched.spots().snapshot();
         assert_eq!(spots[0].tid, 0);

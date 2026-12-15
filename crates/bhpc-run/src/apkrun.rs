@@ -240,12 +240,7 @@ fn thunk_at(table: &ThunkTable, addr: u32) -> Option<String> {
     table.thunk_name(addr & !(bhpc_cpu::THUNK_STRIDE - 1))
 }
 
-/// `module+0xoff (symbol+0xoff)` for a guest address, or the thunk name for host functions.
-pub fn symbolize(linker: &Linker, cpu: &Cpu, addr: u32) -> String {
-    symbolize_in(linker, cpu.table(), addr)
-}
-
-/// [`symbolize`] with the thunk names of `table` (usable without the CPU, from another host thread).
+/// `module+0xoff (symbol+0xoff)` for a guest address, or the thunk name (from `table`) for host functions.
 pub fn symbolize_in(linker: &Linker, table: &ThunkTable, addr: u32) -> String {
     if let Some(n) = thunk_at(table, addr) {
         return format!("{addr:#010x} <host {n}>");
