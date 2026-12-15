@@ -104,4 +104,6 @@ fn dladdr_names_the_nearest_symbol() {
     let app = l.module("libapp.so").unwrap();
     assert_eq!(l.dladdr(app.bias + 8).unwrap().symbol, None);
     assert_eq!(l.dladdr(0x10), None);
+    // A clone (the hang watchdog's snapshot) symbolises the same way.
+    assert_eq!(l.clone().dladdr(leaf.bias + 0x108).unwrap().module, "libleaf.so");
 }

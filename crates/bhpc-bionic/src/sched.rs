@@ -21,6 +21,7 @@
 //! call would be slow); [`Sched::yield_now`] waits until another thread took it. Time slices no longer hand anything
 //! over: a spinning thread spins on its own core.
 
+use crate::spots::Spots;
 use crate::{lock, Shared};
 use bhpc_cpu::{Cpu, HostGate, Stop};
 use std::cell::Cell;
@@ -103,6 +104,8 @@ pub struct Sched {
     /// Parallel mode: where [`Sched::take_lock`] parks (legacy ticket waiters use `cv`).
     take_cv: Condvar,
     host: HostLock,
+    /// Where each thread was last seen (hang reports).
+    spots: Spots,
 }
 
 /// Identity of the guest thread running on this host thread.
@@ -182,7 +185,13 @@ impl Sched {
             cv: Condvar::new(),
             take_cv: Condvar::new(),
             host: HostLock::default(),
+            spots: Spots::default(),
         }
+    }
+
+    /// Where each guest thread was last seen (see [`crate::spots`]).
+    pub fn spots(&self) -> &Spots {
+        &self.spots
     }
 
     /// Switch to parallel mode (see the module docs). Call before the guest has a second thread, from the thread
@@ -515,14 +524,32 @@ pub fn block_seq(
     what: &str,
 ) -> Option<WaitEnd> {
     let sched = lock(st).sched.clone();
+    let tid = waits(c, &sched, what);
     let end = sched.wait_seq(key, seen, deadline);
+    sched.spots.left(tid);
     stopped_on_deadlock(c, &sched, end, what)
 }
 
 fn wait_for(c: &mut Cpu, st: &Shared, key: Key, deadline: Option<Instant>, what: &str) -> Option<WaitEnd> {
     let sched = lock(st).sched.clone();
+    let tid = waits(c, &sched, what);
     let end = sched.wait_on(key, deadline);
+    sched.spots.left(tid);
     stopped_on_deadlock(c, &sched, end, what)
+}
+
+/// The core registers of `c`.
+fn regs_of(c: &Cpu) -> [u32; 16] {
+    std::array::from_fn(|i| c.reg(i))
+}
+
+/// Record that the calling thread waits for `what`; returns its id.
+fn waits(c: &Cpu, sched: &Sched, what: &str) -> u32 {
+    let tid = ctx().tid;
+    if sched.spots.enabled() {
+        sched.spots.waiting(tid, what, regs_of(c));
+    }
+    tid
 }
 
 fn stopped_on_deadlock(c: &mut Cpu, sched: &Sched, end: WaitEnd, what: &str) -> Option<WaitEnd> {
@@ -564,7 +591,7 @@ pub const DEFAULT_SLICE_CYCLES: u64 = 2_000_000;
 /// watchdog set with [`set_wall_deadline`]. Needs a cycle-counting CPU with a budget (`Cpu::set_ticks`).
 pub fn enable_time_slice(cpu: &mut Cpu, st: &Shared, cycles: u64) {
     let st = st.clone();
-    cpu.set_slice(cycles, Arc::new(move |_| slice_expired(&st)));
+    cpu.set_slice(cycles, Arc::new(move |c| slice_expired(c, &st)));
 }
 
 /// Stop the guest (every thread, at its next slice boundary) once the host clock passes `deadline`.
@@ -574,11 +601,12 @@ pub fn set_wall_deadline(st: &Shared, deadline: Option<Instant>) {
 }
 
 /// One time slice is used up: enforce the wall-clock limit, otherwise let the other threads run.
-fn slice_expired(st: &Shared) -> Option<Stop> {
+fn slice_expired(c: &Cpu, st: &Shared) -> Option<Stop> {
     let (sched, deadline) = {
         let s = lock(st);
         (s.sched.clone(), s.wall_deadline)
     };
+    sched.spots.slice(ctx().tid, || regs_of(c));
     if deadline.is_some_and(|d| Instant::now() >= d) {
         // Wake the blocked threads too: nobody is going to make progress any more.
         sched.shutdown();
@@ -687,6 +715,7 @@ struct ThreadParts {
 /// Gives up the baton when a guest thread's host thread ends, however it ends.
 struct ExitGuard {
     sched: Arc<Sched>,
+    tid: u32,
     failure: Option<String>,
 }
 
@@ -694,6 +723,7 @@ impl Drop for ExitGuard {
     fn drop(&mut self) {
         let panic_note = "host panic in a guest thread".to_string();
         let failure = self.failure.take().or(std::thread::panicking().then_some(panic_note));
+        self.sched.spots.exited(self.tid);
         self.sched.thread_exit(failure);
     }
 }
@@ -703,7 +733,7 @@ fn thread_main(mut cpu: Box<Cpu>, p: ThreadParts) {
     let ThreadParts { st, sched, tid, handle, start, arg, top, counting } = p;
     set_ctx(Ctx { tid, handle, errno: handle });
     sched.acquire();
-    let mut guard = ExitGuard { sched, failure: None };
+    let mut guard = ExitGuard { sched, tid, failure: None };
     cpu.set_sp(top);
     if counting {
         cpu.set_ticks(u64::MAX >> 2);
@@ -1481,6 +1511,45 @@ mod tests {
         set_wall_deadline(&e.st, None);
         e.mem().write_u32(SCRATCH + 0xB10, 1).unwrap();
         assert_eq!(e.try_call_addr(spin, &[SCRATCH + 0xB10]).map(|r| r.r0), Ok(SCRATCH + 0xB10));
+    }
+
+    #[test]
+    fn spots_show_where_waiting_and_spinning_threads_are() {
+        let mut e = Env::counting();
+        enable_time_slice(&mut e.cpu, &e.st, 20_000);
+        let sched = lock(&e.st).sched.clone();
+        sched.spots().enable();
+        sched.spots().request();
+        let spin = SCRATCH + 0x1000;
+        for (i, w) in SPIN.iter().enumerate() {
+            e.mem().write_u32(spin + 4 * i as u32, *w).unwrap();
+        }
+        let flag = SCRATCH + 0xB20;
+        let st = e.st.clone();
+        let waiter = thunk(&e, "waiter", move |c| {
+            block(c, &st, Some(Instant::now() + std::time::Duration::from_millis(20)), "test wait");
+            c.mem().write_u32(flag, 1).unwrap();
+            // Still waiting when the spinner looks (it ends before the join gives up).
+            block(c, &st, Some(Instant::now() + std::time::Duration::from_millis(500)), "second wait");
+            c.ret_u32(0);
+        });
+        assert_eq!(create(&mut e, 0, waiter, 0), 0);
+        let t = handle(&e);
+        e.cpu.set_ticks(1 << 40);
+        assert_eq!(e.try_call_addr(spin, &[flag]).map(|r| r.r0), Ok(flag));
+        // The waiter sets the flag just before its second wait: give it a moment to get there.
+        let second = crate::spots::SpotState::Waiting("second wait".into());
+        let deadline = Instant::now() + std::time::Duration::from_secs(5);
+        while sched.spots().snapshot().get(1).map(|s| &s.state) != Some(&second) && Instant::now() < deadline {
+            std::thread::yield_now();
+        }
+        let spots = sched.spots().snapshot();
+        assert_eq!(spots[0].tid, 0);
+        assert_eq!(spots[0].state, crate::spots::SpotState::Running);
+        assert!((spin..spin + 16).contains(&spots[0].regs[15]), "{:#x}", spots[0].regs[15]);
+        assert_eq!(spots[1].state, second);
+        e.call("pthread_join", &[t, 0]);
+        assert_eq!(sched.spots().snapshot().len(), 1, "an ended thread is forgotten");
     }
 
     #[test]

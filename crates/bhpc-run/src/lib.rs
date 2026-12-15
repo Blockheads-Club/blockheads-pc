@@ -15,6 +15,7 @@ pub mod fpsunlock;
 pub mod framestats;
 pub mod gamespeed;
 pub mod gameui;
+pub mod hang;
 pub mod input;
 #[cfg(feature = "play")]
 pub mod items;

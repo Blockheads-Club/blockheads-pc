@@ -238,3 +238,11 @@ Umbrella rules: `../AGENTS.md`.
 - Weapon skins hook `texCoordsForItemType` (exported), not a `renderSpriteItem` (there is none: the sprite code is inline
   in the blockhead drawing function at `libApplication.so + 0xc00780`, 1.7.6). Held items are only drawn while used.
   e2e: `scripts/e2e-native.sh` (the world is random: the script digs on four sides and checks the skin by pixels).
+
+## Frame watchdog (hang reports)
+- Play mode logs `[hang]` lines when no frame was presented for 10 s (`bhpc-run/src/hang.rs`): every guest thread's
+  last place from `bhpc_bionic::spots` (waiting in a scheduler wait, left one = host code, or running guest code at a
+  slice boundary after a request), each with a symbolised backtrace; repeated every 20 s up to 3 times, then
+  `[hang] frames came back` if they do. Minimised windows and loading do not count. `BHPC_HANG_WATCH=0` turns it off.
+- A thread stuck in host code (a GL driver call, a `std::sync` wait) shows as "not seen since it left ..."; for those
+  take a process dump (ProcDump on Windows) while it hangs.

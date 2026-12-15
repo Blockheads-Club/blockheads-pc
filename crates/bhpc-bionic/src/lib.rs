@@ -24,6 +24,7 @@ pub mod misc;
 pub mod pthread;
 pub(crate) mod scan;
 pub mod sched;
+pub mod spots;
 pub mod state;
 pub mod stdio;
 pub mod strftime;

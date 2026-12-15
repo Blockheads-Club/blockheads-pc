@@ -3,7 +3,7 @@
 
 use crate::{new_env_with, RunError};
 use bhpc_bionic::{histogram, lock, Hle, Shared};
-use bhpc_cpu::{Cpu, Stop};
+use bhpc_cpu::{Cpu, Stop, ThunkTable};
 use bhpc_launcher::progress::{report, Phase};
 use bhpc_loader::apk::{Apk, Release};
 use bhpc_loader::init::{
@@ -233,16 +233,21 @@ impl InitTrace for VerboseTrace {
 }
 
 /// Name of the host function whose stub contains `addr` (the pc of a stopped thunk is inside its stub).
-fn thunk_at(cpu: &Cpu, addr: u32) -> Option<String> {
+fn thunk_at(table: &ThunkTable, addr: u32) -> Option<String> {
     if addr < bhpc_cpu::THUNK_BASE {
         return None;
     }
-    cpu.thunk_name(addr & !(bhpc_cpu::THUNK_STRIDE - 1))
+    table.thunk_name(addr & !(bhpc_cpu::THUNK_STRIDE - 1))
 }
 
 /// `module+0xoff (symbol+0xoff)` for a guest address, or the thunk name for host functions.
 pub fn symbolize(linker: &Linker, cpu: &Cpu, addr: u32) -> String {
-    if let Some(n) = thunk_at(cpu, addr) {
+    symbolize_in(linker, cpu.table(), addr)
+}
+
+/// [`symbolize`] with the thunk names of `table` (usable without the CPU, from another host thread).
+pub fn symbolize_in(linker: &Linker, table: &ThunkTable, addr: u32) -> String {
+    if let Some(n) = thunk_at(table, addr) {
         return format!("{addr:#010x} <host {n}>");
     }
     match linker.dladdr(addr) {
@@ -530,20 +535,25 @@ pub fn init_only(cfg: &InitConfig, out: Box<dyn Write + Send>) -> Result<InitRep
 
 /// Symbolised backtrace for the registers at a stop. A stop inside a host thunk is listed as the thunk,
 /// followed by the unwound guest caller (starting at `lr`).
-pub fn backtrace_lines(linker: &Linker, cpu: &Cpu, mut regs: [u32; 16]) -> Vec<String> {
+pub fn backtrace_lines(linker: &Linker, cpu: &Cpu, regs: [u32; 16]) -> Vec<String> {
+    backtrace_in(linker, cpu.table(), regs)
+}
+
+/// [`backtrace_lines`] with the thunk names of `table` (usable without the CPU, from another host thread).
+pub fn backtrace_in(linker: &Linker, table: &ThunkTable, mut regs: [u32; 16]) -> Vec<String> {
     let mut lines = Vec::new();
-    if thunk_at(cpu, regs[15]).is_some() {
-        lines.push(symbolize(linker, cpu, regs[15]));
+    if thunk_at(table, regs[15]).is_some() {
+        lines.push(symbolize_in(linker, table, regs[15]));
         regs[15] = regs[14];
         // The return address already points at the call; unwinding from here must not step back again.
     }
     // A stop outside any module (a jump into data or unmapped memory) has no unwind info: show it, then
     // continue from the caller, whose address is in `lr`.
-    if linker.module_at(regs[15]).is_none() && thunk_at(cpu, regs[15]).is_none() {
-        lines.push(symbolize(linker, cpu, regs[15]));
+    if linker.module_at(regs[15]).is_none() && thunk_at(table, regs[15]).is_none() {
+        lines.push(symbolize_in(linker, table, regs[15]));
         regs[15] = regs[14];
     }
-    lines.extend(linker.backtrace(regs, BACKTRACE_DEPTH).iter().map(|f| symbolize(linker, cpu, f.pc)));
+    lines.extend(linker.backtrace(regs, BACKTRACE_DEPTH).iter().map(|f| symbolize_in(linker, table, f.pc)));
     lines
 }
 

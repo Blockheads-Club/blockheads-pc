@@ -225,6 +225,8 @@ struct Flags {
     /// In-window mode: the launcher's view draws with GL and takes frames as read back ([`Layout::GlRgba`]).
     gl_layout: AtomicBool,
     swaps: AtomicU64,
+    /// The window is minimised (the game presents no frames then).
+    hidden: AtomicBool,
     shot_taken: AtomicBool,
     /// Screenshots a script asked for (written at the next presented frame).
     shot_requests: Mutex<Vec<PathBuf>>,
@@ -1199,6 +1201,10 @@ fn boot(
         });
     }
 
+    if std::env::var_os("BHPC_HANG_WATCH").is_none_or(|v| v != "0") {
+        spawn_hang_watch(&sess, flags);
+    }
+
     // 2. This thread is the game's main thread: libv recorded it as `pthread_main_thread_np` during `libv_init`, and
     // `CFRunLoopGetMain` (where the Lifecycle callbacks queue their blocks) follows that. The Android UI thread
     // (Java start-up stages, looper, layout, input) therefore becomes a guest thread of its own.
@@ -1851,6 +1857,9 @@ impl UiThread {
                 mods_scale = vm.screen_size().0.max(1) as f32 / cfg.window.0.max(1) as f32;
             }
             for ev in crate::input::coalesce_moves(pending) {
+                if let Event::Visible(v) = &ev {
+                    flags.hidden.store(!*v, Ordering::SeqCst);
+                }
                 let mut back = false;
                 if let Event::Key { key, pressed: true, mods, .. } = &ev {
                     let held = bhpc_input::Mods { ctrl: mods.ctrl, shift: mods.shift, alt: mods.alt };
@@ -2030,6 +2039,37 @@ impl UiThread {
 /// How the UI loop ends when the user closes the game (the window, the launcher's `quit` or end of input, a script's
 /// `quit`): these run [`UiThread::close_app`] first.
 const CLOSES: [&str; 3] = ["window closed", "script quit", "quit requested"];
+/// Start the frame watchdog ([`crate::hang`]): when no frame comes for a while, log where every guest thread is.
+/// `BHPC_HANG_WATCH=0` turns it off.
+fn spawn_hang_watch(sess: &Session, flags: &Arc<Flags>) {
+    use crate::hang::{Step, Watch, POLL};
+    let sched = lock(&sess.st).sched.clone();
+    sched.spots().enable();
+    let (linker, table, flags) = (sess.linker.clone(), sess.cpu.table().clone(), flags.clone());
+    let watch = move || {
+        let mut w = Watch::new(Instant::now());
+        while !flags.done.load(Ordering::SeqCst) {
+            std::thread::sleep(POLL);
+            let swaps = flags.swaps.load(Ordering::SeqCst);
+            match w.tick(Instant::now(), swaps, flags.hidden.load(Ordering::SeqCst)) {
+                Step::Nothing => {}
+                Step::Request => {
+                    sched.spots().request();
+                }
+                Step::Report(stalled) => {
+                    let bt = |r| crate::apkrun::backtrace_in(&linker, &table, r);
+                    let spots = sched.spots().snapshot();
+                    eprintln!("{}", crate::hang::report(stalled, swaps, &spots, Instant::now(), &bt).join("\n"));
+                }
+                Step::Resumed(d) => eprintln!("[hang] frames came back after {:.1} s", d.as_secs_f32()),
+            }
+        }
+    };
+    if let Err(e) = std::thread::Builder::new().name("hang-watch".into()).spawn(watch) {
+        eprintln!("[play] no frame watchdog: {e}");
+    }
+}
+
 /// How often a dialog is presented while the game draws no frames.
 const HOST_FRAME: Duration = Duration::from_millis(100);
 /// The longest wait for the main run loop while closing, per half of the sequence.

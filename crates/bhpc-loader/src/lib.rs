@@ -218,7 +218,9 @@ struct Relocated {
     traps: Vec<String>,
 }
 
-/// Holds loaded modules and links new ones against them.
+/// Holds loaded modules and links new ones against them. A clone is a snapshot (for symbolising from another
+/// thread): modules loaded later are not in it.
+#[derive(Clone)]
 pub struct Linker {
     mem: Arc<GuestMemory>,
     modules: Vec<Module>,
