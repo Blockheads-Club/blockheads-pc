@@ -5,10 +5,11 @@
 //! that runs guest code records its registers at its next time-slice boundary after [`Spots::request`]. A thread
 //! that is neither waiting nor reaching slice boundaries is in host code: its entry still says where it last left
 //! a wait (or ran), and how long ago.
+use bhpc_cpu::hostspot::{HostPlace, HostSpot};
 use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
 /// What a thread was doing when its spot was recorded.
@@ -32,6 +33,8 @@ pub struct Spot {
     pub regs: [u32; 16],
     /// When it was recorded.
     pub at: Instant,
+    /// Where its host thread is right now (the thunk it runs, read when the snapshot was taken).
+    pub host: Option<HostPlace>,
 }
 
 /// The per-thread spots of one guest process.
@@ -41,6 +44,8 @@ pub struct Spots {
     /// Generation of the latest [`Spots::request`] (0: none yet).
     wanted: AtomicU64,
     map: Mutex<BTreeMap<u32, Spot>>,
+    /// The host spot of each thread that recorded a place (read at snapshot time).
+    hosts: Mutex<BTreeMap<u32, Arc<HostSpot>>>,
 }
 
 thread_local! {
@@ -51,6 +56,16 @@ thread_local! {
 impl Spots {
     fn map(&self) -> MutexGuard<'_, BTreeMap<u32, Spot>> {
         self.map.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn hosts(&self) -> MutexGuard<'_, BTreeMap<u32, Arc<HostSpot>>> {
+        self.hosts.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Record `spot`, called on the thread it describes (which also registers that thread's host spot).
+    fn record(&self, spot: Spot) {
+        self.hosts().entry(spot.tid).or_insert_with(bhpc_cpu::hostspot::current);
+        self.map().insert(spot.tid, spot);
     }
 
     /// Start recording (nothing is recorded before, and recording costs nothing then).
@@ -65,8 +80,13 @@ impl Spots {
     /// Thread `tid` starts waiting for `what` with these registers.
     pub fn waiting(&self, tid: u32, what: &str, regs: [u32; 16]) {
         if self.enabled() {
-            let spot = Spot { tid, state: SpotState::Waiting(what.to_string()), regs, at: Instant::now() };
-            self.map().insert(tid, spot);
+            self.record(Spot {
+                tid,
+                state: SpotState::Waiting(what.to_string()),
+                regs,
+                at: Instant::now(),
+                host: None,
+            });
         }
     }
 
@@ -96,17 +116,23 @@ impl Spots {
             return;
         }
         SEEN.with(|s| s.set(want));
-        self.map().insert(tid, Spot { tid, state: SpotState::Running, regs: regs(), at: Instant::now() });
+        self.record(Spot { tid, state: SpotState::Running, regs: regs(), at: Instant::now(), host: None });
     }
 
     /// Thread `tid` ended.
     pub fn exited(&self, tid: u32) {
         self.map().remove(&tid);
+        self.hosts().remove(&tid);
     }
 
-    /// Every recorded spot, by thread id.
+    /// Every recorded spot, by thread id, with its thread's host place as of now.
     pub fn snapshot(&self) -> Vec<Spot> {
-        self.map().values().cloned().collect()
+        let hosts = self.hosts().clone();
+        let mut spots: Vec<Spot> = self.map().values().cloned().collect();
+        for s in &mut spots {
+            s.host = hosts.get(&s.tid).map(|h| h.place());
+        }
+        spots
     }
 }
 
@@ -142,6 +168,8 @@ mod tests {
         assert_eq!(s.snapshot()[0].state, SpotState::Left("sleep".into()));
         s.left(3); // already left: unchanged
         assert_eq!(s.snapshot()[0].state, SpotState::Left("sleep".into()));
+        // The host place is this (the recording) thread's: no thunk runs here.
+        assert_eq!(s.snapshot()[0].host.map(|h| h.slot), Some(0));
         s.exited(3);
         assert!(s.snapshot().is_empty());
     }

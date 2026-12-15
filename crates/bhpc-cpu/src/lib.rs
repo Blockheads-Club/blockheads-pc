@@ -23,6 +23,7 @@ mod buildcache;
 #[cfg(test)]
 mod buildcfg;
 mod ffi;
+pub mod hostspot;
 mod table;
 
 pub use table::{SharedThunkFn, ThunkFn, ThunkStat, ThunkTable};
@@ -1070,8 +1071,12 @@ mod tramp {
             return;
         };
         let gate = c.gate_ptr().filter(|_| !free);
+        let prev = hostspot::enter(swi, gate.is_some());
         // SAFETY: the gate lives in `c.shared`, which outlives this callback.
         let took = gate.is_some_and(|g| unsafe { (*g).enter() });
+        if gate.is_some() {
+            hostspot::entered();
+        }
         let t0 = c.shared.table.stats_on().then(std::time::Instant::now);
         // SAFETY: see above; handlers are never freed while the table is alive.
         if unsafe { (*h).invoke(c) }.is_err() {
@@ -1086,6 +1091,7 @@ mod tramp {
             // SAFETY: as above.
             unsafe { (*g).leave() };
         }
+        hostspot::leave(prev);
     }
 
     pub extern "C" fn exception(user: *mut c_void, pc: u32, kind: u32) {

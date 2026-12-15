@@ -419,6 +419,7 @@ impl Hooks {
         let e = &mut *e;
         if let Some((rb, sink)) = e.readback.as_mut() {
             use bhpc_app::readback::Started;
+            bhpc_cpu::hostspot::note("asynchronous read-back");
             match self.sdl.compose_read_async(rb, sink) {
                 Some(Started::Queued) => {
                     *RENDER_TIME.lock().unwrap_or_else(PoisonError::into_inner) += began.elapsed();
@@ -428,7 +429,9 @@ impl Hooks {
                 Some(Started::Unsupported) => e.readback = None,
             }
         }
+        bhpc_cpu::hostspot::note("synchronous read-back");
         let Some((w, h)) = self.sdl.compose_read(&mut e.rgba) else { return };
+        bhpc_cpu::hostspot::note("writing the frame");
         *RENDER_TIME.lock().unwrap_or_else(PoisonError::into_inner) += began.elapsed();
         let mut out = e.out.lock().unwrap_or_else(PoisonError::into_inner);
         out.publish(w, h, &e.rgba, layout, "synchronous read-back", &RENDER_TIME);
@@ -438,6 +441,7 @@ impl Hooks {
     fn before_swap(&self) {
         // The frame is drawn: wait for its slot under the frame-rate cap (other guest threads keep running), then
         // present it. The game measures real time between frames, so a capped game just sees longer frames.
+        bhpc_cpu::hostspot::note("frame pacing");
         let height = self.window.surface_size().1.min(self.window.drawable_size().1);
         if let Some(hud) = self.pace.lock().unwrap_or_else(PoisonError::into_inner).frame(height) {
             self.sdl.set_hud(Some(hud));
@@ -456,6 +460,7 @@ impl Hooks {
             self.sdl.set_sprites(sprites);
         }
         // The Java views (popups) go over the game's frame, also in screenshots.
+        bhpc_cpu::hostspot::note("overlay");
         let vm = self.flags.vm.lock().unwrap_or_else(PoisonError::into_inner).clone();
         if let Some(vm) = vm {
             // The mod UI (join prompt, F9 panel, toasts) goes over the views.
@@ -472,6 +477,7 @@ impl Hooks {
             self.overlay.update(&*self.window, frame);
         }
         self.publish_frame();
+        bhpc_cpu::hostspot::note("after the frame");
         let n = self.flags.swaps.fetch_add(1, Ordering::SeqCst) + 1;
         if n == 1 {
             emit(Line::Ready);
@@ -534,6 +540,7 @@ impl Hooks {
 impl GfxHooks for Hooks {
     fn swap_buffers(&self) -> bool {
         self.before_swap();
+        bhpc_cpu::hostspot::note("driver swap");
         self.gles.egl_swap_buffers(self.surface).is_ok()
     }
 
@@ -1223,6 +1230,7 @@ fn boot(
         }
         let glue = mod_glue.clone().map(|g| (g, Mutex::new(Instant::now())));
         gles.set_frame_hook(Arc::new(move |c| {
+            bhpc_cpu::hostspot::note("input queue");
             q.drain(c);
             if let Some((g, last)) = &glue {
                 let mut last = last.lock().unwrap_or_else(PoisonError::into_inner);
@@ -2057,9 +2065,14 @@ fn spawn_hang_watch(sess: &Session, flags: &Arc<Flags>) {
                     sched.spots().request();
                 }
                 Step::Report(stalled) => {
-                    let bt = |r| crate::apkrun::backtrace_in(&linker, &table, r);
+                    let backtrace = |r| crate::apkrun::backtrace_in(&linker, &table, r);
+                    let thunk = |slot: u32| {
+                        let addr = bhpc_cpu::THUNK_BASE + slot * bhpc_cpu::THUNK_STRIDE;
+                        table.thunk_name(addr).unwrap_or_else(|| format!("thunk #{slot}"))
+                    };
+                    let names = crate::hang::Names { backtrace: &backtrace, thunk: &thunk };
                     let spots = sched.spots().snapshot();
-                    eprintln!("{}", crate::hang::report(stalled, swaps, &spots, Instant::now(), &bt).join("\n"));
+                    eprintln!("{}", crate::hang::report(stalled, swaps, &spots, Instant::now(), &names).join("\n"));
                 }
                 Step::Resumed(d) => eprintln!("[hang] frames came back after {:.1} s", d.as_secs_f32()),
             }

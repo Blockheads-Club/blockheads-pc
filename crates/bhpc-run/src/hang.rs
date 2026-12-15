@@ -7,6 +7,7 @@
 //! [`REPEAT`] (at most [`MAX_REPORTS`] times), so a thread that spins shows up at more than one place. A minimised
 //! window presents no frames on purpose and does not count.
 use bhpc_bionic::spots::{Spot, SpotState};
+use bhpc_cpu::hostspot::HostPlace;
 use std::time::{Duration, Instant};
 
 /// How long without a new frame counts as a freeze.
@@ -86,15 +87,31 @@ impl Watch {
     }
 }
 
+/// How a report turns addresses and thunk slots into names.
+pub struct Names<'a> {
+    /// Symbolised backtrace for a thread's registers.
+    pub backtrace: &'a dyn Fn([u32; 16]) -> Vec<String>,
+    /// Name of the thunk in a slot.
+    pub thunk: &'a dyn Fn(u32) -> String,
+}
+
+/// The line about a thread's host place, if it is in a thunk call.
+fn host_line(h: &HostPlace, names: &Names) -> Option<String> {
+    if h.slot == 0 {
+        return None;
+    }
+    let name = (names.thunk)(h.slot);
+    let step = h.note.map_or(String::new(), |n| format!(", step: {n}"));
+    Some(if h.gated {
+        format!("[hang]   waiting for the host lock to run {name} (call {})", h.seq)
+    } else {
+        format!("[hang]   now in host function {name} (call {}){step}", h.seq)
+    })
+}
+
 /// The report lines (each starts with `[hang]`): `stalled` without a new frame after `swaps` frames, the threads'
-/// `spots` as of `now`, each with the backtrace `bt` gives for its registers.
-pub fn report(
-    stalled: Duration,
-    swaps: u64,
-    spots: &[Spot],
-    now: Instant,
-    bt: &dyn Fn([u32; 16]) -> Vec<String>,
-) -> Vec<String> {
+/// `spots` as of `now`, each with the host function it is in and the backtrace of its recorded registers.
+pub fn report(stalled: Duration, swaps: u64, spots: &[Spot], now: Instant, names: &Names) -> Vec<String> {
     let mut out = vec![format!(
         "[hang] no new frame for {:.1} s (after frame {swaps}); where the guest threads are:",
         stalled.as_secs_f32()
@@ -110,7 +127,8 @@ pub fn report(
             SpotState::Running => "running guest code".to_string(),
         };
         out.push(format!("[hang] thread {}: {what}", s.tid));
-        out.extend(bt(s.regs).into_iter().map(|l| format!("[hang]     {l}")));
+        out.extend(s.host.as_ref().and_then(|h| host_line(h, names)));
+        out.extend((names.backtrace)(s.regs).into_iter().map(|l| format!("[hang]     {l}")));
     }
     out
 }
@@ -160,14 +178,19 @@ mod tests {
     #[test]
     fn the_report_names_each_thread_and_its_backtrace() {
         let now = Instant::now();
-        let spot = |tid, state| Spot { tid, state, regs: [tid; 16], at: now - Duration::from_secs(2) };
+        let spot = |tid, state, host| Spot { tid, state, regs: [tid; 16], at: now - Duration::from_secs(2), host };
+        let place = |slot, gated, note| Some(HostPlace { slot, seq: 7, gated, note });
         let spots = [
-            spot(0, SpotState::Running),
-            spot(1, SpotState::Waiting("pthread_cond_wait".into())),
-            spot(2, SpotState::Left("sleep".into())),
+            spot(0, SpotState::Running, None),
+            spot(1, SpotState::Waiting("pthread_cond_wait".into()), place(0, false, None)),
+            spot(2, SpotState::Left("sleep".into()), place(3, false, Some("read-back"))),
+            spot(3, SpotState::Left("sleep".into()), place(4, true, None)),
+            spot(4, SpotState::Left("sleep".into()), place(5, false, None)),
         ];
-        let bt = |r: [u32; 16]| vec![format!("pc {}", r[15])];
-        let lines = report(Duration::from_secs(10), 42, &spots, now, &bt);
+        let backtrace = |r: [u32; 16]| vec![format!("pc {}", r[15])];
+        let thunk = |slot: u32| format!("fn{slot}");
+        let names = Names { backtrace: &backtrace, thunk: &thunk };
+        let lines = report(Duration::from_secs(10), 42, &spots, now, &names);
         assert_eq!(
             lines,
             [
@@ -177,9 +200,16 @@ mod tests {
                 "[hang] thread 1: waiting in pthread_cond_wait for 2.0 s",
                 "[hang]     pc 1",
                 "[hang] thread 2: not seen since it left sleep 2.0 s ago (in host code?)",
+                "[hang]   now in host function fn3 (call 7), step: read-back",
                 "[hang]     pc 2",
+                "[hang] thread 3: not seen since it left sleep 2.0 s ago (in host code?)",
+                "[hang]   waiting for the host lock to run fn4 (call 7)",
+                "[hang]     pc 3",
+                "[hang] thread 4: not seen since it left sleep 2.0 s ago (in host code?)",
+                "[hang]   now in host function fn5 (call 7)",
+                "[hang]     pc 4",
             ]
         );
-        assert_eq!(report(Duration::from_secs(10), 1, &[], now, &bt)[1], "[hang]   (no thread recorded a place)");
+        assert_eq!(report(Duration::from_secs(10), 1, &[], now, &names)[1], "[hang]   (no thread recorded a place)");
     }
 }
