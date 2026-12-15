@@ -44,7 +44,8 @@ jobs:
   bundle:
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 90
+    # The macOS x86_64 runners are slow: their sidecar build alone has run past 90 minutes.
+    timeout-minutes: 180
     strategy:
       fail-fast: false
       matrix:
@@ -104,7 +105,9 @@ jobs:
         run: |
           bun install --frozen-lockfile
           bun run check
-          bun run test
+          # Slow runners (macOS x86_64) took over vitest's 5 s default in two screen tests. Set here, not in
+          # vite.config.ts, so it also holds for release tags built from older commits.
+          bun run test --testTimeout=30000
 
       - name: Game runner sidecar
         shell: bash
