@@ -53,6 +53,21 @@ describe('Settings > game, graphics, audio, language', () => {
     await waitFor(() => expect(mock.api.moveDataDir).toHaveBeenCalledWith('/dl/saves'));
   });
 
+  it('switches the free time crystal packs, off for older configurations', async () => {
+    const old = makeConfig();
+    delete (old as Partial<typeof old>).free_time_crystals;
+    store.config = old;
+    render(SettingsGame);
+    const packs = screen.getByRole('switch', { name: 'Free time crystal packs' });
+    expect(packs).not.toBeChecked();
+    await fireEvent.click(packs);
+    await waitFor(() => expect(mock.api.saveConfig).toHaveBeenCalledWith(expect.objectContaining({ free_time_crystals: true })));
+    await waitFor(() => expect(packs).toBeChecked());
+    for (const q of ['crystals', 'kristal', 'кристаллы', 'тегін']) {
+      expect(searchSettings(q).map((s) => s.id), q).toContain('set-game-crystals');
+    }
+  });
+
   it('shows the file name without a check result', () => {
     store.apk = null;
     render(SettingsGame);

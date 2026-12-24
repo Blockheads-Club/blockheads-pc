@@ -67,6 +67,7 @@ const PAD_WORDS = [
 export const SETTINGS: SettingEntry[] = [
   { id: 'set-game-file', page: 'game', titleKey: 'set.game', hintKey: 'set.h.gameFile', keywords: ['apk', 'file', 'version', 'game', 'oyun', 'dosya', 'sürüm', 'файл', 'версия', 'игра', 'нұсқа', 'ойын'] },
   { id: 'set-game-unknown', page: 'game', titleKey: 'apk.unknownTitle', hintKey: 'set.unknownHint', keywords: ['experimental', 'unsupported', 'force', 'deneysel', 'bilinmeyen', 'desteklenmeyen', 'экспериментальный', 'неизвестная', 'неподдерживаемая', 'тәжірибелік', 'белгісіз', 'қолдау көрсетілмейтін'] },
+  { id: 'set-game-crystals', page: 'game', titleKey: 'set.freeCrystals', hintKey: 'set.freeCrystalsHint', keywords: ['crystal', 'crystals', 'time crystals', 'free', 'shop', 'store', 'buy', 'purchase', 'kristal', 'zaman kristali', 'ücretsiz', 'mağaza', 'satın al', 'кристаллы', 'кристаллы времени', 'бесплатно', 'магазин', 'купить', 'кристалдар', 'уақыт кристалдары', 'тегін', 'дүкен', 'сатып алу'] },
   { id: 'set-data-folder', page: 'game', titleKey: 'set.data', hintKey: 'set.dataLead', keywords: ['saves', 'worlds', 'folder', 'move', 'logs', 'kayıt', 'dünya', 'klasör', 'taşı', 'veri', 'günlük', 'сохранения', 'миры', 'папка', 'перенести', 'журнал', 'данные', 'сақтаулар', 'әлемдер', 'қалта', 'көшіру', 'деректер'] },
 
   { id: 'set-gfx-mode', page: 'gfx', titleKey: 'gfx.mode', hintKey: 'set.h.mode', keywords: ['fullscreen', 'full screen', 'window', 'windowed', 'tam ekran', 'pencere', 'görüntü', 'полный экран', 'окно', 'оконный', 'толық экран', 'терезе'] },

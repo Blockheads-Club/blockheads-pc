@@ -1,7 +1,8 @@
 //! Billing, Play Games, the host's messages and the picture picker (`jlib::services`, `jlib::intent`).
 
+use crate::jlib::Arg;
 use crate::tests::Env;
-use crate::{file_uri, uri_path, ActivityRequest, Obj, Value, RESULT_CANCELED, RESULT_OK};
+use crate::{file_uri, uri_path, ActivityRequest, CrystalShop, Obj, Purchase, Value, RESULT_CANCELED, RESULT_OK};
 
 const IAP: &str = "com/apportable/iap/ApportableIAP";
 const GAMES: &str = "com/apportable/plusgames/PlusGamesManager";
@@ -84,6 +85,114 @@ fn billing_reports_itself_unavailable_and_never_buys() {
     assert_eq!((w[0], w[1], w[2], w[3]), (0xAB, 1, 77, 1), "peer, request id and the error flag");
     assert!(e.vm.take_notices().is_empty(), "no message before the user touched the game");
     assert!(e.log_text().contains("in-app billing: unavailable"));
+}
+
+/// The texts among the arguments of the one call that waits for the main looper.
+fn waiting_texts(e: &Env) -> Vec<String> {
+    let st = e.vm.st();
+    let calls: Vec<_> = st.services.deferred.values().collect();
+    assert_eq!(calls.len(), 1);
+    calls[0]
+        .args
+        .iter()
+        .filter_map(|a| match a {
+            Arg::S(s) => Some(s.clone()),
+            Arg::V(_) => None,
+        })
+        .collect()
+}
+
+#[test]
+fn the_crystal_shop_sells_the_packs_and_nothing_else() {
+    assert!(CrystalShop::PACKS.iter().all(|p| CrystalShop::sells(p)));
+    for other in ["doubletimeb", "7dayscredit", "crystals", ""] {
+        assert!(!CrystalShop::sells(other), "{other}");
+    }
+    assert_eq!(CrystalShop::details("doubletimeb,7dayscredit"), None);
+    assert_eq!(CrystalShop::details(""), None);
+    let sku = |id: &str| {
+        format!(
+            r#"{{"productId":"{id}","type":"inapp","price":"0.00","price_amount_micros":"0","price_currency_code":"USD","title":"{id}","description":""}}"#
+        )
+    };
+    assert_eq!(
+        CrystalShop::details("doubletimeb, crystalsera,crystalsage"),
+        Some(format!("[{},{}]", sku("crystalsera"), sku("crystalsage")))
+    );
+    let p = Purchase { product: "crystalseon".into(), number: 3, time_ms: 1_700_000_000_123 };
+    assert_eq!(p.order_id(), "BHPC-FREE.1700000000123-3");
+    assert_eq!(p.token(), "bhpc-free-1700000000123-3");
+    assert_eq!(
+        p.data("com.example"),
+        concat!(
+            r#"{"orderId":"BHPC-FREE.1700000000123-3","packageName":"com.example","productId":"crystalseon","#,
+            r#""purchaseTime":1700000000123,"purchaseState":0,"purchaseToken":"bhpc-free-1700000000123-3"}"#
+        )
+    );
+}
+
+#[test]
+fn the_free_crystal_shop_lists_its_packs_and_hands_them_over() {
+    let mut e = Env::with(|c| c.platform.free_time_crystals = true);
+    let o = iap(&mut e);
+    assert_eq!(pump(&mut e), 1, "the setup ends as without the shop");
+    assert!(e.log_text().contains("in-app billing: time crystal packs are free"));
+    assert_eq!(e.call(o, "isBillingSupported", "()Z", &[]).unwrap(), Value::Int(1));
+    for name in ["areSubscriptionsSupported", "restoreTransactions"] {
+        assert_eq!(e.call(o, name, "()Z", &[]).unwrap(), Value::Int(0), "{name}");
+    }
+    let token = e.string("bhpc-free-1-1");
+    assert_eq!(e.call(o, "consumePurchase", "(Ljava/lang/String;)Z", &[token]).unwrap(), Value::Int(1));
+
+    // A product query gets the packs it names, and no error.
+    let response = bind(&mut e, IAP, "querySkusResponse", "(JJLjava/lang/String;Z)V");
+    let query = "(JLjava/lang/String;)Z";
+    let skus = e.string("doubletimeb,crystalsage");
+    assert_eq!(e.call(o, "querySkus", query, &[Value::Long(77), skus]).unwrap(), Value::Int(1));
+    assert_eq!(waiting_texts(&e), [CrystalShop::details("crystalsage").unwrap()]);
+    assert_eq!(pump(&mut e), 1);
+    assert_eq!(words(&e, response), [0xAB, 1, 77, 0], "peer, request id, no error");
+    // Nothing else is for sale: a query without a pack fails as it does without the shop.
+    for (request, skus) in [(78, e.string("doubletimeb")), (79, Value::Ref(None))] {
+        e.call(o, "querySkus", query, &[Value::Long(request), skus]).unwrap();
+        assert_eq!(waiting_texts(&e), [crate::BILLING_UNAVAILABLE]);
+        assert_eq!(pump(&mut e), 1);
+        assert_eq!(words(&e, response), [0xAB, 1, request as u32, 1]);
+    }
+
+    // Buying a pack: bought, on the main looper, for the game's own request.
+    let state = "(JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;IJLjava/lang/String;Ljava/lang/String;\
+                 Ljava/lang/String;ILjava/lang/String;Ljava/lang/String;ZZ)V";
+    let bought = bind(&mut e, IAP, "purchaseStateDidChange", state);
+    e.vm.note_user_input();
+    let buy = "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Z";
+    let (pack, kind, request) = (e.string("crystalsera"), e.string("inapp"), e.string("req-9"));
+    let package = e.vm.platform().package_name.clone();
+    for number in 1..=2 {
+        assert_eq!(e.call(o, "purchaseObject", buy, &[pack, kind, request]).unwrap(), Value::Int(1));
+        assert_eq!(calls(&e, IAP, "purchaseStateDidChange"), number - 1, "not before the looper runs");
+        let texts = waiting_texts(&e);
+        let order = &texts[2];
+        assert!(order.starts_with("BHPC-FREE.") && order.ends_with(&format!("-{number}")), "{order}");
+        let time_ms = order["BHPC-FREE.".len()..].split('-').next().unwrap().parse().unwrap();
+        let purchase = Purchase { product: "crystalsera".into(), number: number as u32, time_ms };
+        assert!(time_ms > 1_700_000_000_000, "a wall-clock time: {time_ms}");
+        assert_eq!(
+            texts,
+            ["PURCHASED", "crystalsera", order, &purchase.data(&package), "", "req-9", &purchase.token()]
+        );
+        assert_eq!(pump(&mut e), 1);
+        assert_eq!(words(&e, bought), [0xAB, 1, 0, 1], "peer, no notification id, one pack");
+    }
+    assert!(e.vm.take_notices().is_empty(), "a pack that was handed over needs no message");
+    assert!(e.log_text().contains("in-app billing: free time crystal pack crystalsera (BHPC-FREE."));
+
+    // Everything else stays unavailable.
+    let other = e.string("doubletimeb");
+    assert_eq!(e.call(o, "purchaseObject", buy, &[other, kind, request]).unwrap(), Value::Int(0));
+    assert_eq!(e.call(o, "purchaseObject", buy, &[Value::Ref(None), kind, request]).unwrap(), Value::Int(0));
+    assert_eq!(e.vm.take_notices(), [crate::STORE_NOTICE]);
+    assert_eq!(pump(&mut e), 0);
 }
 
 #[test]
