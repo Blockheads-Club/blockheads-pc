@@ -30,6 +30,15 @@
   </Row>
 </SettingsGroup>
 
+<SettingsGroup title={t('set.shop')}>
+  <Row id="set-game-crystals" first title={t('set.freeCrystals')} hint={t('set.freeCrystalsHint')}>
+    <Toggle label={t('set.freeCrystals')} hideLabel checked={cfg?.free_time_crystals ?? false} onchange={(v) => store.setFreeTimeCrystals(v)} />
+  </Row>
+  <Row id="set-game-double-time" title={t('set.freeDoubleTime')} hint={t('set.freeDoubleTimeHint')}>
+    <Toggle label={t('set.freeDoubleTime')} hideLabel checked={cfg?.free_double_time ?? false} onchange={(v) => store.setFreeDoubleTime(v)} />
+  </Row>
+</SettingsGroup>
+
 <SettingsGroup title={t('set.data')}>
   <Row id="set-data-folder" first title={t('set.dataLead')} hint={`${cfg?.data_dir ?? ''}${store.dataSize !== null ? ` · ${bytes(store.dataSize)}` : ''}`} mono>
     <Button size="sm" icon="folder" onclick={() => store.openDataFolder()}>{t('set.open')}</Button>

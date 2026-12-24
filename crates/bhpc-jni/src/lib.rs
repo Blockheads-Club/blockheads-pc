@@ -25,8 +25,8 @@ pub use build::ClassBuilder;
 pub use host::{install, Jni, JniError, Usage};
 pub use invoke::Recv;
 pub use jlib::{
-    file_uri, uri_path, ActivityRequest, BILLING_UNAVAILABLE, GAMES_CHECK_MS, GAMES_NOTICE, RESULT_CANCELED, RESULT_OK,
-    SERVICE_MISSING, STORE_NOTICE,
+    file_uri, uri_path, ActivityRequest, CrystalShop, FreeStore, Purchase, BILLING_UNAVAILABLE, GAMES_CHECK_MS,
+    GAMES_NOTICE, RESULT_CANCELED, RESULT_OK, SERVICE_MISSING, STORE_NOTICE,
 };
 pub use jni::{Layout, JNI_VERSION, TABLE_SLOTS};
 pub use platform::{

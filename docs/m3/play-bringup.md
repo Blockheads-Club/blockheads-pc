@@ -147,6 +147,16 @@ where the call had no visible effect). So no scheme is registered in the bundle'
   reaches the game after start-up, product queries fail at once (`querySkusResponse(.., error)`), purchases and
   restores answer false. The game has no "store unavailable" screen of its own: its prices stay `...`, a pack cannot
   be bought (no product), Restore ends in the game's own failure message. Nothing is ever bought.
+  With `--free-time-crystals` (the launcher's "Free time crystal packs") the store is open for the four time crystal
+  packs only (`bhpc_jni::CrystalShop`): a product query lists the packs it names at price 0 and `purchaseObject`
+  for one answers true and reports it bought on the main looper (`purchaseStateDidChange(.., "PURCHASED", ..)`, with
+  purchase data that names this shop, not Google). The game then enables its buy buttons, adds the pack's crystals,
+  shows its thank-you alert and consumes the purchase itself. Every other product stays unavailable.
+  `--free-double-time` (the launcher's "Free Double-Time") puts the double-time upgrade (`doubletimeb`,
+  `bhpc_jni::FreeStore::DOUBLE_TIME`) on the same shelf: a portal's Double-Time item then shows a price of 0.00
+  instead of none, and buying it runs the game's own `purchaseDoubleTime` (the "Thank You!" alert, the unlock kept
+  in the game's keychain file, so it holds for later runs and every world). `bhpc_jni::FreeStore` is what is on
+  the shelf in a run; cloud world credit never is.
 * **Achievements (Google Play Games).** The start-up sign-in fails with `SERVICE_MISSING` (`nativeOnConnectionFailed`);
   "View achievements" then only asks `isLoggedIn` (the game signs in once per run) and the host shows
   "ACHIEVEMENTS ARE NOT AVAILABLE ON PC". The return to the main menu asks `isLoggedIn` too but queries the products

@@ -342,6 +342,14 @@ export class AppStore {
     await this.patchConfig((c) => (c.pad_tile_cursor = on));
   }
 
+  async setFreeTimeCrystals(on: boolean) {
+    await this.patchConfig((c) => (c.free_time_crystals = on));
+  }
+
+  async setFreeDoubleTime(on: boolean) {
+    await this.patchConfig((c) => (c.free_double_time = on));
+  }
+
   /** Voice chat: every player's voice, 0 to 200 %. */
   async setVoiceMaster(percent: number) {
     const master = Math.min(200, Math.max(0, Math.round(percent)));
