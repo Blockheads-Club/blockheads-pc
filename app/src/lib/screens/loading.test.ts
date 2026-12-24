@@ -251,4 +251,17 @@ describe('Playing while the game boots', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(mock.api.gameStart).toHaveBeenCalled();
   });
+
+  it('tells a start refused for a data folder in use apart from a crash', async () => {
+    store.screen = 'playing';
+    store.log = ['bhpc-run: another copy of the game is already using the data folder'];
+    store.game = makeSnap({ state: 'crashed', exit_code: 4, data_in_use: true, progress: prog({ step: 1, ready: false }) });
+    render(Playing);
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent('The game is already running');
+    expect(alert).toHaveTextContent('Another copy of the game is using your data folder. Close it, then try again.');
+    expect(alert).not.toHaveTextContent('It stopped at');
+    await fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(mock.api.gameStart).toHaveBeenCalled();
+  });
 });

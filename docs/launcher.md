@@ -27,6 +27,24 @@ the APK (`game/TheBlockheads.apk`) when "Keep a private copy" is on.
 [--serial-guest] ...` (`bhpc_launcher::config::expand_args`); flags given next to `--config` come first and win. `BHPC_RUN=/path` makes the
 launcher start another `bhpc-run` build (development).
 
+## One launcher, one game per data folder
+
+Two games on one data folder each take themselves for the only writer of the world databases (the game's own LMDB
+lock does not reach across processes here) and scramble them: the world then no longer opens. Two things prevent it.
+
+- **One launcher.** A second start of the launcher hands its link (`--open-uri`, a `blockheads://` or join link) to
+  the running one, brings that one's window back (from the tray too) and ends before it opens a window
+  (`tauri-plugin-single-instance`; `single_instance` and `second_start` in `app/src-tauri/src/lib.rs`).
+  Development builds (`tauri dev`) are left out, so they run next to an installed launcher. On Linux the launchers
+  find each other over the session bus; without one a second launcher starts normally.
+- **One game per data folder.** `bhpc-run` takes the operating system's lock on `<data dir>/game.lock`
+  (`bhpc_launcher::instance::DataLock`: `flock` on Unix, an exclusive open on Windows) before the game sees the
+  folder, in `--init-only` runs too, and keeps it until the process ends, however it ends. A second runner on the
+  same folder prints `another copy of the game is already using the data folder ...` and exits with code 4
+  (`DATA_IN_USE_EXIT`). The launcher sets `Snapshot.data_in_use` for that exit code, and the loading screen and
+  Home then say "The game is already running" instead of reporting a crash. The file stays behind and means
+  nothing by itself; another `--data-dir` is another game.
+
 ## Develop
 
 ```sh

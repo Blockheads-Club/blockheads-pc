@@ -122,6 +122,7 @@
         progress={store.game.progress}
         version={store.version}
         {failed}
+        inUse={store.dataInUse}
         {complete}
         {handover}
         fullscreen={hideBars}

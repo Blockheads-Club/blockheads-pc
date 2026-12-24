@@ -134,6 +134,19 @@ describe('Home', () => {
     expect(screen.getByLabelText('Last log lines').textContent).toBe('');
   });
 
+  it('says so when another copy of the game holds the data folder', () => {
+    store.game = makeSnap({ state: 'crashed', exit_code: 4, data_in_use: true });
+    render(Home);
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent('The game is already running');
+    expect(alert).toHaveTextContent('Another copy of the game is using your data folder.');
+    expect(alert).not.toHaveTextContent('The game closed unexpectedly');
+    cleanup();
+    // The flag describes the last start: it means nothing once that start is no longer what shows.
+    store.game = makeSnap({ state: 'ready', data_in_use: true });
+    expect(store.dataInUse).toBe(false);
+  });
+
   it('asks for the game file when it is gone', async () => {
     store.game = makeSnap({ state: 'missing' });
     render(Home);

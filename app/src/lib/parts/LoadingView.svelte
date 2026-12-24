@@ -17,6 +17,8 @@
     version: string;
     /** The start failed: show the error with the step it stopped at. */
     failed?: boolean;
+    /** It failed because another copy of the game uses the data folder: say that instead. */
+    inUse?: boolean;
     /** The game is ready: the bar shows 100 % and every step done, before the hand-over. */
     complete?: boolean;
     /** The first frame is up: the loader fades out (instantly with reduced motion). */
@@ -33,7 +35,7 @@
     onhome: () => void;
   }
   let {
-    progress, version, failed = false, complete = false, handover = false, fullscreen = false, logTail = [],
+    progress, version, failed = false, inUse = false, complete = false, handover = false, fullscreen = false, logTail = [],
     oncancel, onretry, oncopylog, onhome, busy = null
   }: Props = $props();
 
@@ -44,6 +46,7 @@
   const percent = $derived(done ? 100 : Math.floor(Math.min(100, Math.max(0, progress?.percent ?? 0))));
   const slow = $derived(!failed && !done && !!progress?.slow);
   const current = $derived(done ? label(STEPS) : label(step));
+  const errTitle = $derived(inUse ? t('load.inUseTitle') : t('load.errTitle'));
   const eta = $derived.by(() => {
     if (done) return '';
     if (slow) return t('load.etaSlow');
@@ -110,8 +113,12 @@
 
     {#if failed}
       <div class="note badbox" role="alert">
-        <p class="et"><Icon name="alert" size={22} />{t('load.errTitle')}</p>
-        <p class="eb">{t('load.errStep')} <strong>{label(step)}</strong>. {progress?.stalled ? t('load.errStalled') : t('load.errBody')}</p>
+        <p class="et"><Icon name="alert" size={22} />{errTitle}</p>
+        {#if inUse}
+          <p class="eb">{t('load.inUseBody')}</p>
+        {:else}
+          <p class="eb">{t('load.errStep')} <strong>{label(step)}</strong>. {progress?.stalled ? t('load.errStalled') : t('load.errBody')}</p>
+        {/if}
         {#if logTail.length}<pre class="log" aria-label={t('load.logLabel')}>{logTail.join('\n')}</pre>{/if}
       </div>
     {/if}
@@ -138,7 +145,7 @@
       {/if}
     </div>
   </div>
-  <p class="sr" aria-live="polite">{handover ? t('load.started') : failed ? t('load.errTitle') : current}</p>
+  <p class="sr" aria-live="polite">{handover ? t('load.started') : failed ? errTitle : current}</p>
 </section>
 
 {#if fullscreen && !failed && !handover}

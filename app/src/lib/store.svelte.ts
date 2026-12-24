@@ -119,6 +119,11 @@ export class AppStore {
     return this.state === 'crashed' && !!p && !p.ready;
   }
 
+  /** The last start was refused because another copy of the game uses the data folder: no crash to report. */
+  get dataInUse(): boolean {
+    return this.state === 'crashed' && this.game.data_in_use === true;
+  }
+
   get active(): boolean {
     return this.state === 'starting' || this.state === 'running';
   }

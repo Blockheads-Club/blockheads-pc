@@ -247,6 +247,23 @@ fn hook_failures_are_reported_like_constructor_failures() {
 }
 
 #[test]
+fn a_data_folder_runs_one_session_at_a_time() {
+    let dir = Tmp::new("one");
+    let cfg = config(apk_file(&dir, &[("libApplication.so", lib(&[BX_LR], |b, at| b.init = Some(at)))]));
+    let first = Session::open(&cfg, Box::new(std::io::sink())).unwrap();
+    let refused = Session::open(&cfg, Box::new(std::io::sink())).err().unwrap();
+    assert!(matches!(refused, RunError::DataLock(_)), "{refused}");
+    assert_eq!(i32::from(refused.exit_code()), bhpc_launcher::instance::DATA_IN_USE_EXIT);
+    assert!(refused.to_string().contains("already using the data folder"), "{refused}");
+    // Another data folder is free, and so is this one once the first session is gone.
+    let mut other = cfg.clone();
+    other.data_dir = Some(dir.0.join("other"));
+    Session::open(&other, Box::new(std::io::sink())).unwrap();
+    drop(first);
+    Session::open(&cfg, Box::new(std::io::sink())).unwrap();
+}
+
+#[test]
 fn stops_outside_any_module_still_get_a_backtrace() {
     let dir = Tmp::new("wild");
     // ctor: jump to an unmapped address.
@@ -292,6 +309,7 @@ fn the_apk_is_mounted_for_the_guest_and_unusable_apks_are_rejected() {
     let guest_path = bhpc_vfs::GuestPaths::new(&cfg.package).code_path();
     let fd = lock(&sess.st).vfs.open(&guest_path, 0).unwrap();
     assert_eq!(lock(&sess.st).vfs.read(fd, 4).unwrap(), b"PK\x03\x04");
+    drop(sess);
     // Not an APK / missing file / unknown build without --force / no libApplication.
     let junk = dir.0.join("junk.apk");
     std::fs::write(&junk, b"not a zip").unwrap();
@@ -420,6 +438,8 @@ fn a_setup_hook_can_supply_window_audio_and_screen_size() {
     // A Pictures folder that cannot be made only keeps the photos in the game's storage.
     std::fs::write(dir.0.join("file"), b"").unwrap();
     cfg.pictures = Some(dir.0.join("file/Pictures"));
+    // (In a data folder of its own: the first session still holds the other one.)
+    cfg.data_dir = Some(dir.0.join("data2"));
     Session::open_setup(&cfg, Box::new(std::io::sink()), None, &mut |_, _| Ok(HostHooks::default())).unwrap();
     assert_eq!((sess.platform.screen_width, sess.platform.screen_height), (640, 480));
     // A failing hook aborts the open.

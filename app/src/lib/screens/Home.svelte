@@ -22,6 +22,7 @@
   const compact = $derived(viewport.compact);
   const minutes = $derived(Math.floor((g.running_secs ?? 0) / 60));
   const tail = $derived(store.log.slice(-3));
+  const inUse = $derived(store.dataInUse);
   const exit = $derived(
     g.signal !== null ? t('home.exitSignal', { n: g.signal }) : g.exit_code !== null ? t('home.exitCode', { n: g.exit_code }) : ''
   );
@@ -92,8 +93,8 @@
           {#if g.last_session_secs !== null}<p class="sub">{t('home.last', { d: duration(g.last_session_secs) })}</p>{/if}
         {:else if state === 'crashed'}
           <div class="alertbox" role="alert">
-            <p class="at"><Icon name="alert" />{t('home.crashed')}</p>
-            {#if !compact}<p class="sub2">{t('home.crashedBody')}</p>{/if}
+            <p class="at"><Icon name="alert" />{t(inUse ? 'load.inUseTitle' : 'home.crashed')}</p>
+            {#if !compact}<p class="sub2">{t(inUse ? 'load.inUseBody' : 'home.crashedBody')}</p>{/if}
             <pre class="log" aria-label={t('home.lastLines')}>{[...tail, exit && `exit     ${exit}`].filter(Boolean).join('\n')}</pre>
             <div class="row left">
               <button class="sbtn sec" onclick={() => store.copyLog()}><Icon name="copy" />{t('logs.copy')}</button>

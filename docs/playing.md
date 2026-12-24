@@ -53,6 +53,10 @@ Into the data directory: `--data-dir DIR`, or by default `$XDG_DATA_HOME/blockhe
 (`~/.local/share/blockheads-pc`). Worlds and settings are under `DIR/home`, caches under `DIR/cache`, temporary
 files under `DIR/tmp`; they persist between runs. Delete the directory to start from scratch.
 
+Only one game runs on a data directory at a time. A second one is refused (`another copy of the game is already
+using the data folder`, exit code 4), because two games writing the same worlds damage them. The launcher opens
+only once as well: starting it again brings the running one's window back.
+
 ## Known issues
 
 - The game itself has been played on x86_64 Linux; the other hosts pass the same build and test suites in CI (which

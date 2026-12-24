@@ -150,6 +150,8 @@ export interface Snapshot {
   last_session_secs: number | null;
   exit_code: number | null;
   signal: number | null;
+  /** The last start was refused: another copy of the game uses the data folder. */
+  data_in_use?: boolean;
   lines: string[];
   next: number;
   /** Start-up progress of the running game, or where the last one got to. */

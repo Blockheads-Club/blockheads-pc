@@ -11,6 +11,7 @@
 //! * [`datadir`]: data folder size and copy.
 //! * [`ops`]: the operations behind the app's commands.
 //! * [`embed`]: playing inside the launcher window (frame file, input commands).
+//! * [`instance`]: one game per data folder (the lock the runner holds).
 //! * [`progress`]: the runner's start-up progress protocol and the percentage the loading screen shows.
 //! * [`session`]: spawn and supervise `bhpc-run`, keep its log.
 //! * [`mods`]: client mods: installed packages, the public index, installs, the per-server cache.
@@ -20,6 +21,7 @@ pub mod config;
 pub mod datadir;
 pub mod embed;
 pub mod import;
+pub mod instance;
 pub mod keys;
 pub mod mods;
 pub mod ops;
@@ -35,5 +37,7 @@ pub use config::{LaunchConfig, LauncherError};
 mod tests;
 #[cfg(test)]
 mod tests_app;
+#[cfg(test)]
+mod tests_instance;
 #[cfg(test)]
 mod tests_progress;

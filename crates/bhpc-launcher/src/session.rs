@@ -104,6 +104,8 @@ pub struct Snapshot {
     pub exit_code: Option<i32>,
     /// Signal that ended the last session (Unix).
     pub signal: Option<i32>,
+    /// The last session was refused its data folder because another game uses it (see [`crate::instance`]).
+    pub data_in_use: bool,
     /// Start-up progress (of the running game, or of the last one: where it got to before it ended).
     pub progress: Option<Info>,
     /// The mods the running game runs (its last `@mods` report; `None` before one or without the mod loader).
@@ -450,6 +452,7 @@ impl Session {
             last_session_secs: self.last.as_ref().map(|f| f.secs),
             exit_code: self.last.as_ref().and_then(|f| f.code),
             signal: self.last.as_ref().and_then(|f| f.signal),
+            data_in_use: self.last.as_ref().is_some_and(|f| f.code == Some(crate::instance::DATA_IN_USE_EXIT)),
             // While a game runs only its own progress counts: before its first line the screen starts at 0 %, not at
             // where the previous session ended.
             progress: if self.run.is_some() { tracker } else { self.last.as_ref().and_then(|f| f.progress.clone()) },
