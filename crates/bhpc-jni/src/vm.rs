@@ -193,6 +193,8 @@ pub(crate) struct State {
     pub ticks: Vec<Obj>,
     /// The `TextField`/`TextView` that is first responder (receives the keyboard), see `Vm::text_focus`.
     pub text_focus: Option<Obj>,
+    /// The `MotionManager` whose accelerometer updates the game started, see `Vm::accelerate`.
+    pub accelerometer: Option<Obj>,
     /// UIKit view tree (see `ui`).
     pub ui: crate::ui::UiState,
     /// Fonts and the last frame of the view renderer.

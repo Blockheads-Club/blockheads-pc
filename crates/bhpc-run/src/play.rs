@@ -241,6 +241,8 @@ struct Flags {
     vm: Mutex<Option<Vm>>,
     /// Where the game's surface sits in the window (kept current by the UI thread), for scripted clicks on controls.
     geometry: Mutex<Option<Geometry>>,
+    /// What the leaned device's accelerometer reads (arrow keys, left stick), for the game's main thread.
+    tilt: crate::tilt::TiltFeed,
     /// A script asked for this window size (logical pixels); the host main thread applies it.
     resize: Mutex<Option<(u32, u32)>>,
     /// The fullscreen binding was used; the host main thread switches.
@@ -1229,9 +1231,13 @@ fn boot(
             retry = None;
         }
         let glue = mod_glue.clone().map(|g| (g, Mutex::new(Instant::now())));
+        let (tilt, tilt_vm) = (flags.clone(), vm.clone());
         gles.set_frame_hook(Arc::new(move |c| {
             bhpc_cpu::hostspot::note("input queue");
             q.drain(c);
+            if let Err(e) = tilt.tilt.frame(&tilt_vm, c, tilt_vm.now_ms()) {
+                eprintln!("[play] no tilt control: {e}");
+            }
             if let Some((g, last)) = &glue {
                 let mut last = last.lock().unwrap_or_else(PoisonError::into_inner);
                 if g.hooks.waiting() > 0 && last.elapsed() >= Duration::from_secs(1) {
@@ -1766,6 +1772,7 @@ impl UiThread {
         let mut wheel: Option<crate::gameui::WheelAnim> = None;
         // Window pixels per logical pixel, for clicks on the mod UI (its picture is in window pixels).
         let mut mods_scale = 0.0f32;
+        let mut tilt_line = String::new();
         loop {
             if flags.done.load(Ordering::SeqCst) {
                 return "window closed".into();
@@ -1859,6 +1866,9 @@ impl UiThread {
                 mapper.pad_mut().set_grid(grid);
                 mapper.set_world_zoom(g.ui.zoom(&mem).is_some());
                 mapper.pad_mut().set_dpad(dpad);
+                if let Some(offsets) = g.tilt_ivars {
+                    trace_tilt(&mem, g.ui.world(&mem), offsets, flags.tilt.reading(), &mut tilt_line);
+                }
             }
             let pending: Vec<Event> = std::iter::from_fn(|| rx.and_then(|r| r.try_recv().ok())).collect();
             if mods_scale == 0.0 {
@@ -1973,6 +1983,7 @@ impl UiThread {
                 }
             }
             mapper.tick(now, &mut sink);
+            flags.tilt.set(mapper.acceleration());
             *flags.geometry.lock().unwrap_or_else(PoisonError::into_inner) = Some(mapper.geometry());
             for e in sink.errors.drain(..) {
                 eprintln!("[play] input delivery: {e}");
@@ -2517,6 +2528,34 @@ struct GameHooks {
     /// `-[GameView pinchGesture:velocity:state:center:numberOfTouches:]` (implementation, selector name): the wheel
     /// zooms through it so the game keeps the point under the cursor in place.
     pinch: Option<(u32, u32)>,
+    /// `BHPC_TRACE_TILT=1`: the offsets of `World.interfaceOrientation`, `moveLeftRightFraction` and
+    /// `moveUpDownFraction` (see `trace_tilt`).
+    tilt_ivars: Option<[u32; 3]>,
+}
+
+/// `BHPC_TRACE_TILT=1`: log what the accelerometer is fed (`tilt`) and what the game makes of it in a world (the
+/// orientation it assumes and the motion a ride gets), whenever that changes.
+fn trace_tilt(
+    mem: &bhpc_mem::GuestMemory,
+    world: Option<u32>,
+    offsets: [u32; 3],
+    a: bhpc_input::Acceleration,
+    last: &mut String,
+) {
+    let Some(world) = world else { return };
+    let [orientation, side, lift] = offsets.map(|o| mem.read_u32(world + o).unwrap_or(0));
+    let line = format!(
+        "[tilt] reading ({:.2}, {:.2}, {:.2}) g; game: orientation {orientation}, left/right {:.1}, up/down {:.1}",
+        a.x,
+        a.y,
+        a.z,
+        f32::from_bits(side),
+        f32::from_bits(lift)
+    );
+    if line != *last {
+        eprintln!("{line}");
+        *last = line;
+    }
 }
 
 /// The methods "Hide game buttons" stops while the buttons are hidden: class, selector and whether it is the
@@ -2568,6 +2607,10 @@ fn install_game_ui(sess: &mut Session, hide_dpad: bool) -> Result<Arc<GameHooks>
     if idle == 0 {
         eprintln!("[play] no World.pauseIdleTimer: typing in the chat may let the game pause itself");
     }
+    let tilt_ivars = std::env::var_os("BHPC_TRACE_TILT").and_then(|_| {
+        let offset = |name: &str| export(&format!("OBJC_IVAR_$_World.{name}")).and_then(|at| mem.read_u32(at).ok());
+        Some([offset("interfaceOrientation")?, offset("moveLeftRightFraction")?, offset("moveUpDownFraction")?])
+    });
     let ui = Arc::new(crate::gameui::GameUi::new(ivars).dpad_hidden(hide_dpad).with_idle_timer(idle));
     let g = ui.clone();
     hook_at(sess, render, "-[GameView render:]", move |c| g.saw_game_view(c.reg(0)))?;
@@ -2582,7 +2625,7 @@ fn install_game_ui(sess: &mut Session, hide_dpad: bool) -> Result<Arc<GameHooks>
         })?;
     }
     sess.cpu.clear_cache();
-    Ok(Arc::new(GameHooks { ui, pause, resume, chat, pinch }))
+    Ok(Arc::new(GameHooks { ui, pause, resume, chat, pinch, tilt_ivars }))
 }
 
 /// The "Game speed" option (see `gamespeed`): scale the steps `-[World update:accurateDT:pinchScale:dragInProgress:]`

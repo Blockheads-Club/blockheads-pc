@@ -6,6 +6,7 @@ use crate::event::{
 use crate::keymap;
 use crate::pad::{PadConfig, PadState};
 use crate::text::TextModel;
+use crate::tilt::{Acceleration, Tilt};
 
 /// How the game's content surface sits in the window: scaled uniformly to fit and centred (letterboxed).
 /// The window is in the unit mouse events use (logical window pixels), the content in game pixels.
@@ -127,6 +128,8 @@ pub struct InputMapper {
     wheel_rest: f32,
     /// Push-to-talk keys held down, with their mode (the key up releases whatever its press started).
     talking: Vec<(HostKey, VoiceMode)>,
+    /// The arrow keys held to lean the device (see [`crate::tilt`]).
+    tilt: Tilt,
 }
 
 impl InputMapper {
@@ -143,6 +146,7 @@ impl InputMapper {
             world_zoom: false,
             wheel_rest: 0.0,
             talking: Vec::new(),
+            tilt: Tilt::default(),
         }
     }
 
@@ -179,6 +183,12 @@ impl InputMapper {
     /// Window pixels to content units (through the letterboxed viewport).
     pub fn to_content(&self, x: f32, y: f32) -> Pt {
         self.geometry().to_content(x, y)
+    }
+
+    /// What the device's accelerometer reads: the arrow keys and the controller's left stick lean it (rides are
+    /// steered by tilting, see [`crate::tilt`]).
+    pub fn acceleration(&self) -> Acceleration {
+        self.tilt.acceleration(self.pad.left_stick())
     }
 
     /// The game announced a new content size (`VerdeActivity.setContentSize`).
@@ -245,12 +255,14 @@ impl InputMapper {
             // only drop a touch in progress. Only a minimised window goes to the background.
             HostEvent::FocusGained => self.pad.set_focused(true),
             HostEvent::FocusLost => {
+                self.tilt.release();
                 self.release_talk(sink);
                 self.cancel_gesture(now_ms, sink);
                 self.pad.release(now_ms, sink);
                 self.pad.set_focused(false);
             }
             HostEvent::Minimized => {
+                self.tilt.release();
                 self.release_talk(sink);
                 self.cancel_gesture(now_ms, sink);
                 self.pad.release(now_ms, sink);
@@ -432,6 +444,10 @@ impl InputMapper {
     // ---------- keyboard and text ----------
 
     fn key(&mut self, key: HostKey, pressed: bool, repeat: bool, mods: Mods, now_ms: i64, sink: &mut dyn EventSink) {
+        // A key up always ends its lean, even when a binding or a text field took the key meanwhile.
+        if !pressed {
+            self.tilt.key(key, false);
+        }
         let b = self.cfg.bindings;
         if b.fullscreen.fires(Input::Key(key), mods) {
             if pressed && !repeat {
@@ -471,6 +487,9 @@ impl InputMapper {
                 self.edit_key(key, repeat, sink);
             }
             return;
+        }
+        if pressed {
+            self.tilt.key(key, true);
         }
         let Some(key_code) = keymap::key_code(key) else { return };
         let (unicode, meta) = (keymap::unicode(key, mods), keymap::meta_state(mods));

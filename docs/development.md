@@ -96,7 +96,7 @@ Useful flags (all optional):
 | `--hide-dpad` | keep the game's on-screen D-pad hidden (a controller still walks with it) |
 | `--pad-tile-cursor` | the controller cursor moves tile by tile in a world (right stick and D-pad), staying on its tile when the camera moves |
 | `--serial-guest` | run the game's threads one at a time instead of in parallel on several cores (troubleshooting; `BHPC_PARALLEL_GUEST=0` does the same) |
-| `--trace-objc`, `--trace-fs`, `--trace-jni`, `--trace-jni-calls`, `--trace-fn LIST`, `--jni-report FILE` | tracing of the guest's Objective-C messages, file access and the fake JVM; `BHPC_TRACE_NET=1` in the environment logs every socket call |
+| `--trace-objc`, `--trace-fs`, `--trace-jni`, `--trace-jni-calls`, `--trace-fn LIST`, `--jni-report FILE` | tracing of the guest's Objective-C messages, file access and the fake JVM; `BHPC_TRACE_NET=1` in the environment logs every socket call, `BHPC_TRACE_TILT=1` what the game's accelerometer is fed (arrow keys, left stick) and what the game makes of it |
 | `-v` | verbose |
 
 At the end of a run the host prints the Java members that are still stubs and were called, the hottest host

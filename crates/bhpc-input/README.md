@@ -27,6 +27,10 @@ See the table in `src/lib.rs`. Decisions beyond PLAN 1.7:
   becomes `shouldChangeCharactersInRange` (UTF-16 `NSRange` units, caret tracked on the host) followed by
   `textDidChange` if the guest returns true; Backspace/Delete/arrows/Home/End edit, Enter is `shouldReturn`.
   Esc stays Back. Other keys go to `Window.nativeKeyDown/Up` with Android key codes.
+* Tilt (`tilt`): the game steers rides by the accelerometer. The arrow keys (while no text field has focus) and the
+  controller's left stick lean an imaginary device; `InputMapper::acceleration` is what its accelerometer reads, in
+  g on the axes of iOS. The host hands that to `MotionManager.acceleration` about 30 times a second; it is not a
+  `GuestEvent` because it is a state to sample, not something that happened.
 
 ## Wiring needed in bhpc-run / bhpc-jni
 
@@ -43,4 +47,4 @@ See the table in `src/lib.rs`. Decisions beyond PLAN 1.7:
    the guest through JNI).
 5. Wake the guest run loop after delivering input (PLAN: `RunLoop.nativeNext` wakes on SDL-driven injection).
 
-Not covered: accelerometer (`MotionManager`), gamepads, IME composition.
+Not covered: gamepads, IME composition.

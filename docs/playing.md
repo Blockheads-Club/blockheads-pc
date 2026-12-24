@@ -16,6 +16,7 @@ The game is a touch game and the mouse is the finger (`bhpc-input`):
 | Ctrl + left drag | pinch around the press point (right/up = spread) |
 | Esc | Android Back |
 | letters, digits, arrows, Enter, Backspace, Delete, Tab, Space, Home, End | Android key events; while a text field has focus they type into it instead |
+| arrow keys on a ride | tilt the device: left and right steer a ride the game moves by tilting ("tilt to move", a boat for example), up and down are the tilt forwards and back |
 | F11 | toggle fullscreen (the picture is scaled to the screen, bars keep its aspect ratio) |
 | H | hide / show the game's own on-screen buttons (not while typing) |
 | close window | quit |
@@ -24,7 +25,7 @@ The game is a touch game and the mouse is the finger (`bhpc-input`):
 
 | Controller | Effect |
 |---|---|
-| left stick | walk: a finger held on the game's on-screen arrow pad, moved the stick's way |
+| left stick | walk: a finger held on the game's on-screen arrow pad, moved the stick's way; on a ride it tilts the device like the arrow keys |
 | right stick | move the cursor (drawn over the game); it snaps to the block under it when released |
 | D-pad | move the cursor one block (repeats while held); reaches every menu button |
 | A | tap at the cursor; hold to dig or drag |
@@ -34,6 +35,11 @@ The game is a touch game and the mouse is the finger (`bhpc-input`):
 | LB / RB | zoom out / in one step |
 | Start | open / close the pause menu |
 | right stick press | cursor to the middle |
+
+**Rides.** The game steers a ride by tilting the device. A PC has no accelerometer, so the arrow keys and the left
+stick lean an imaginary device and the game gets its readings (`bhpc_input::tilt`). This is the game's default,
+Options > Control options > Ride control: Tilt. With Ride control: D-pad the game's own on-screen arrows steer
+instead (they must be shown: launcher Settings > On-screen controls).
 
 ## Joining a server
 

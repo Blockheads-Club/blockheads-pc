@@ -63,6 +63,8 @@ mod tests_lib;
 #[cfg(test)]
 mod tests_looper;
 #[cfg(test)]
+mod tests_motion;
+#[cfg(test)]
 mod tests_music;
 #[cfg(test)]
 mod tests_net;
