@@ -55,6 +55,9 @@ pub struct InitConfig {
     /// The game's time crystal packs are free in its shop (`--free-time-crystals`; see
     /// `bhpc_jni::Platform::free_time_crystals`).
     pub free_time_crystals: bool,
+    /// The game's double-time upgrade is free at a portal (`--free-double-time`; see
+    /// `bhpc_jni::Platform::free_double_time`).
+    pub free_double_time: bool,
 }
 
 /// Whether guest threads run in parallel when nothing says otherwise (`--serial-guest` / `BHPC_PARALLEL_GUEST=0`
@@ -97,6 +100,7 @@ impl InitConfig {
             parallel_guest: DEFAULT_PARALLEL_GUEST,
             pictures: None,
             free_time_crystals: false,
+            free_double_time: false,
         }
     }
 }
@@ -392,6 +396,7 @@ impl Session {
         platform.android_id = device_id;
         platform.lan = crate::vfd::host_has_lan();
         platform.free_time_crystals = cfg.free_time_crystals;
+        platform.free_double_time = cfg.free_double_time;
         if let Some((w, h)) = cfg.screen {
             (platform.screen_width, platform.screen_height) = (w, h);
         }

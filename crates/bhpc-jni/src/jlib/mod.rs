@@ -68,5 +68,5 @@ pub(crate) use lang::thread_object;
 pub(crate) use services::Arg;
 pub(crate) use services::Services;
 pub use services::{
-    CrystalShop, Purchase, BILLING_UNAVAILABLE, GAMES_CHECK_MS, GAMES_NOTICE, SERVICE_MISSING, STORE_NOTICE,
+    CrystalShop, FreeStore, Purchase, BILLING_UNAVAILABLE, GAMES_CHECK_MS, GAMES_NOTICE, SERVICE_MISSING, STORE_NOTICE,
 };

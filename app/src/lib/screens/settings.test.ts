@@ -68,6 +68,21 @@ describe('Settings > game, graphics, audio, language', () => {
     }
   });
 
+  it('switches the free Double-Time upgrade, off for older configurations', async () => {
+    const old = makeConfig();
+    delete (old as Partial<typeof old>).free_double_time;
+    store.config = old;
+    render(SettingsGame);
+    const upgrade = screen.getByRole('switch', { name: 'Free Double-Time' });
+    expect(upgrade).not.toBeChecked();
+    await fireEvent.click(upgrade);
+    await waitFor(() => expect(mock.api.saveConfig).toHaveBeenCalledWith(expect.objectContaining({ free_double_time: true })));
+    await waitFor(() => expect(upgrade).toBeChecked());
+    for (const q of ['double time', 'çift zaman', 'двойное время', 'екі есе уақыт']) {
+      expect(searchSettings(q).map((s) => s.id), q).toContain('set-game-double-time');
+    }
+  });
+
   it('shows the file name without a check result', () => {
     store.apk = null;
     render(SettingsGame);

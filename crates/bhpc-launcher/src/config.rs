@@ -35,6 +35,10 @@ pub struct LaunchConfig {
     /// --free-time-crystals`). Off: they cannot be bought, since there is no store on PC.
     #[serde(default)]
     pub free_time_crystals: bool,
+    /// The double-time upgrade the game sells at a portal costs nothing (`bhpc-run --free-double-time`). Off: it
+    /// cannot be bought, since there is no store on PC.
+    #[serde(default)]
+    pub free_double_time: bool,
     /// Voice chat: the microphone and the master volume.
     #[serde(default)]
     pub voice: VoiceOptions,
@@ -99,6 +103,7 @@ impl LaunchConfig {
             show_dpad: false,
             pad_tile_cursor: false,
             free_time_crystals: false,
+            free_double_time: false,
             voice: VoiceOptions::default(),
         }
     }
@@ -170,6 +175,7 @@ impl LaunchConfig {
     /// `--no-controller` (when controllers are off), `--hide-dpad` (when the game's D-pad is not to show),
     /// `--pad-tile-cursor` (when the controller cursor moves tile by tile),
     /// `--free-time-crystals` (when the game's time crystal packs are free),
+    /// `--free-double-time` (when its double-time upgrade is free),
     /// `--serial-guest` (when the game's threads may not run in parallel), `--voice-master N` (when not 100),
     /// `--mic-device NAME` (when one is chosen) and a `--bind ACTION=BINDING` for every key binding that is not the
     /// default.
@@ -195,6 +201,7 @@ impl LaunchConfig {
             (!self.window.parallel_threads, "--serial-guest"),
             (self.pad_tile_cursor, "--pad-tile-cursor"),
             (self.free_time_crystals, "--free-time-crystals"),
+            (self.free_double_time, "--free-double-time"),
         ] {
             if on {
                 a.push(flag.to_string());

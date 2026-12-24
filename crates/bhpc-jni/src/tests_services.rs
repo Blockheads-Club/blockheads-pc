@@ -2,7 +2,9 @@
 
 use crate::jlib::Arg;
 use crate::tests::Env;
-use crate::{file_uri, uri_path, ActivityRequest, CrystalShop, Obj, Purchase, Value, RESULT_CANCELED, RESULT_OK};
+use crate::{
+    file_uri, uri_path, ActivityRequest, CrystalShop, FreeStore, Obj, Purchase, Value, RESULT_CANCELED, RESULT_OK,
+};
 
 const IAP: &str = "com/apportable/iap/ApportableIAP";
 const GAMES: &str = "com/apportable/plusgames/PlusGamesManager";
@@ -102,22 +104,50 @@ fn waiting_texts(e: &Env) -> Vec<String> {
         .collect()
 }
 
+const CRYSTALS: FreeStore = FreeStore { time_crystals: true, double_time: false };
+const DOUBLE_TIME: FreeStore = FreeStore { time_crystals: false, double_time: true };
+const EVERYTHING: FreeStore = FreeStore { time_crystals: true, double_time: true };
+
 #[test]
-fn the_crystal_shop_sells_the_packs_and_nothing_else() {
-    assert!(CrystalShop::PACKS.iter().all(|p| CrystalShop::sells(p)));
+fn the_free_store_sells_what_is_switched_on_and_nothing_else() {
+    assert!(CrystalShop::PACKS.iter().all(|p| CrystalShop::sells(p) && CRYSTALS.sells(p) && !DOUBLE_TIME.sells(p)));
     for other in ["doubletimeb", "7dayscredit", "crystals", ""] {
-        assert!(!CrystalShop::sells(other), "{other}");
+        assert!(!CrystalShop::sells(other) && !CRYSTALS.sells(other), "{other}");
     }
-    assert_eq!(CrystalShop::details("doubletimeb,7dayscredit"), None);
-    assert_eq!(CrystalShop::details(""), None);
+    assert!(
+        DOUBLE_TIME.sells(FreeStore::DOUBLE_TIME) && EVERYTHING.sells("doubletimeb") && EVERYTHING.sells("crystalseon")
+    );
+    assert!(!EVERYTHING.sells("7dayscredit"), "cloud world credit is never on the shelf");
+    let closed = FreeStore::default();
+    assert!(!closed.is_open() && !closed.sells("crystalsage") && !closed.sells("doubletimeb"));
+    assert!(CRYSTALS.is_open() && DOUBLE_TIME.is_open() && EVERYTHING.is_open());
+    assert_eq!(
+        [closed, CRYSTALS, DOUBLE_TIME, EVERYTHING].map(FreeStore::summary),
+        [
+            "unavailable",
+            "time crystal packs are free",
+            "double time is free",
+            "time crystal packs and double time are free"
+        ]
+    );
+    let platform = crate::Platform { free_double_time: true, ..crate::Platform::default() };
+    assert_eq!(FreeStore::of(&platform), DOUBLE_TIME);
+    assert_eq!(CRYSTALS.details("doubletimeb,7dayscredit"), None);
+    assert_eq!(CRYSTALS.details(""), None);
+    assert_eq!(closed.details("crystalsage,doubletimeb"), None);
     let sku = |id: &str| {
         format!(
             r#"{{"productId":"{id}","type":"inapp","price":"0.00","price_amount_micros":"0","price_currency_code":"USD","title":"{id}","description":""}}"#
         )
     };
     assert_eq!(
-        CrystalShop::details("doubletimeb, crystalsera,crystalsage"),
+        CRYSTALS.details("doubletimeb, crystalsera,crystalsage"),
         Some(format!("[{},{}]", sku("crystalsera"), sku("crystalsage")))
+    );
+    assert_eq!(DOUBLE_TIME.details("doubletimeb, crystalsera"), Some(format!("[{}]", sku("doubletimeb"))));
+    assert_eq!(
+        EVERYTHING.details("doubletimeb,crystalsera"),
+        Some(format!("[{},{}]", sku("doubletimeb"), sku("crystalsera")))
     );
     let p = Purchase { product: "crystalseon".into(), number: 3, time_ms: 1_700_000_000_123 };
     assert_eq!(p.order_id(), "BHPC-FREE.1700000000123-3");
@@ -149,7 +179,7 @@ fn the_free_crystal_shop_lists_its_packs_and_hands_them_over() {
     let query = "(JLjava/lang/String;)Z";
     let skus = e.string("doubletimeb,crystalsage");
     assert_eq!(e.call(o, "querySkus", query, &[Value::Long(77), skus]).unwrap(), Value::Int(1));
-    assert_eq!(waiting_texts(&e), [CrystalShop::details("crystalsage").unwrap()]);
+    assert_eq!(waiting_texts(&e), [CRYSTALS.details("crystalsage").unwrap()]);
     assert_eq!(pump(&mut e), 1);
     assert_eq!(words(&e, response), [0xAB, 1, 77, 0], "peer, request id, no error");
     // Nothing else is for sale: a query without a pack fails as it does without the shop.
@@ -185,7 +215,7 @@ fn the_free_crystal_shop_lists_its_packs_and_hands_them_over() {
         assert_eq!(words(&e, bought), [0xAB, 1, 0, 1], "peer, no notification id, one pack");
     }
     assert!(e.vm.take_notices().is_empty(), "a pack that was handed over needs no message");
-    assert!(e.log_text().contains("in-app billing: free time crystal pack crystalsera (BHPC-FREE."));
+    assert!(e.log_text().contains("in-app billing: crystalsera handed over for nothing (BHPC-FREE."));
 
     // Everything else stays unavailable.
     let other = e.string("doubletimeb");
@@ -193,6 +223,33 @@ fn the_free_crystal_shop_lists_its_packs_and_hands_them_over() {
     assert_eq!(e.call(o, "purchaseObject", buy, &[Value::Ref(None), kind, request]).unwrap(), Value::Int(0));
     assert_eq!(e.vm.take_notices(), [crate::STORE_NOTICE]);
     assert_eq!(pump(&mut e), 0);
+}
+
+#[test]
+fn free_double_time_is_listed_and_handed_over_and_the_packs_are_not() {
+    let mut e = Env::with(|c| c.platform.free_double_time = true);
+    let o = iap(&mut e);
+    assert_eq!(pump(&mut e), 1);
+    assert!(e.log_text().contains("in-app billing: double time is free"));
+    assert_eq!(e.call(o, "isBillingSupported", "()Z", &[]).unwrap(), Value::Int(1));
+    let query = "(JLjava/lang/String;)Z";
+    let skus = e.string("doubletimeb,crystalsage");
+    assert_eq!(e.call(o, "querySkus", query, &[Value::Long(5), skus]).unwrap(), Value::Int(1));
+    assert_eq!(waiting_texts(&e), [DOUBLE_TIME.details("doubletimeb").unwrap()]);
+    assert_eq!(pump(&mut e), 1);
+    e.vm.note_user_input();
+    let buy = "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Z";
+    let (upgrade, pack, kind, request) =
+        (e.string("doubletimeb"), e.string("crystalsage"), e.string("inapp"), e.string("req-1"));
+    assert_eq!(e.call(o, "purchaseObject", buy, &[upgrade, kind, request]).unwrap(), Value::Int(1));
+    let texts = waiting_texts(&e);
+    assert_eq!(texts[..2], ["PURCHASED", "doubletimeb"]);
+    assert_eq!(pump(&mut e), 1);
+    assert!(e.vm.take_notices().is_empty());
+    assert!(e.log_text().contains("in-app billing: doubletimeb handed over for nothing (BHPC-FREE."));
+    // The packs are another switch.
+    assert_eq!(e.call(o, "purchaseObject", buy, &[pack, kind, request]).unwrap(), Value::Int(0));
+    assert_eq!(e.vm.take_notices(), [crate::STORE_NOTICE]);
 }
 
 #[test]

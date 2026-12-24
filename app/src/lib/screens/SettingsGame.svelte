@@ -30,9 +30,12 @@
   </Row>
 </SettingsGroup>
 
-<SettingsGroup title={t('set.crystals')}>
+<SettingsGroup title={t('set.shop')}>
   <Row id="set-game-crystals" first title={t('set.freeCrystals')} hint={t('set.freeCrystalsHint')}>
     <Toggle label={t('set.freeCrystals')} hideLabel checked={cfg?.free_time_crystals ?? false} onchange={(v) => store.setFreeTimeCrystals(v)} />
+  </Row>
+  <Row id="set-game-double-time" title={t('set.freeDoubleTime')} hint={t('set.freeDoubleTimeHint')}>
+    <Toggle label={t('set.freeDoubleTime')} hideLabel checked={cfg?.free_double_time ?? false} onchange={(v) => store.setFreeDoubleTime(v)} />
   </Row>
 </SettingsGroup>
 

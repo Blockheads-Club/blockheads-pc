@@ -19,7 +19,8 @@ export async function mockTauri(page: Page) {
       controller: true,
       show_dpad: false,
       pad_tile_cursor: false,
-      free_time_crystals: false
+      free_time_crystals: false,
+      free_double_time: false
     };
     const saved = {
       ...defaults,

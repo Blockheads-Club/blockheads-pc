@@ -58,6 +58,8 @@ export interface LaunchConfig {
   pad_tile_cursor?: boolean;
   /** The time crystal packs on the game's Buy Time Crystals screen cost nothing. Missing in configurations from before it. */
   free_time_crystals?: boolean;
+  /** The double-time upgrade the game sells at a portal costs nothing. Missing in configurations from before it. */
+  free_double_time?: boolean;
   /** Voice chat: master volume and microphone. Missing in configurations from before it. */
   voice?: VoiceOptions;
 }

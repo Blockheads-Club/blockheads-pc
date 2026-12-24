@@ -96,6 +96,7 @@ Useful flags (all optional):
 | `--hide-dpad` | keep the game's on-screen D-pad hidden (a controller still walks with it) |
 | `--pad-tile-cursor` | the controller cursor moves tile by tile in a world (right stick and D-pad), staying on its tile when the camera moves |
 | `--free-time-crystals` | the time crystal packs on the game's Buy Time Crystals screen cost nothing (there is no store on PC: without it their buttons stay disabled) |
+| `--free-double-time` | the Double-Time upgrade a portal sells costs nothing (without it the upgrade has no price and cannot be bought) |
 | `--serial-guest` | run the game's threads one at a time instead of in parallel on several cores (troubleshooting; `BHPC_PARALLEL_GUEST=0` does the same) |
 | `--trace-objc`, `--trace-fs`, `--trace-jni`, `--trace-jni-calls`, `--trace-fn LIST`, `--jni-report FILE` | tracing of the guest's Objective-C messages, file access and the fake JVM; `BHPC_TRACE_NET=1` in the environment logs every socket call |
 | `-v` | verbose |

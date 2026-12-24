@@ -201,6 +201,7 @@ fn old_window_tables_get_the_new_defaults() {
     assert!(!c.show_dpad, "the game's D-pad is hidden unless switched on");
     assert!(!c.pad_tile_cursor, "the controller cursor glides unless switched on");
     assert!(!c.free_time_crystals, "the game's time crystal packs cannot be had unless switched on");
+    assert!(!c.free_double_time, "nor can its double-time upgrade");
     assert_eq!(c.keys.hide_ui.to_string(), "H");
     assert_eq!(crate::window::FpsPosition::TopLeft.flag(), "tl");
     let mut c = LaunchConfig::new("a", "d");
@@ -213,9 +214,11 @@ fn old_window_tables_get_the_new_defaults() {
     c.show_dpad = true;
     c.pad_tile_cursor = true;
     c.free_time_crystals = true;
+    c.free_double_time = true;
     let text = c.to_toml();
     assert!(text.contains("pad_tile_cursor = true"), "{text}");
     assert!(text.contains("free_time_crystals = true"), "{text}");
+    assert!(text.contains("free_double_time = true"), "{text}");
     assert!(text.contains("controller = false"), "{text}");
     assert!(text.contains("show_dpad = true") && !text.contains("show_game_buttons"), "{text}");
     assert!(text.contains("game_speed = 0.75"), "{text}");
