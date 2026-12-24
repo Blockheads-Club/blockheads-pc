@@ -224,6 +224,15 @@ impl PadState {
         self.walk.is_some()
     }
 
+    /// The left stick, centred while it is inside the dead zone.
+    pub fn left_stick(&self) -> Pt {
+        if len(self.left) >= self.cfg.deadzone {
+            self.left
+        } else {
+            (0.0, 0.0)
+        }
+    }
+
     /// True while A holds the cursor finger down.
     pub fn touching(&self) -> bool {
         self.touching

@@ -11,6 +11,7 @@ mod graphics;
 mod intent;
 mod io;
 mod lang;
+mod motion;
 mod net;
 mod services;
 mod util;
@@ -51,6 +52,7 @@ pub(crate) fn install(vm: &Vm) {
     android::install(vm);
     graphics::install(vm);
     apportable::install(vm);
+    motion::install(vm);
     net::install(vm);
     desktop::install(vm);
     intent::install(vm);

@@ -36,6 +36,7 @@ pub mod picker;
 pub mod play;
 pub mod png;
 pub mod script;
+pub mod tilt;
 pub mod tracks;
 pub mod vfd;
 pub mod voicenet;
@@ -272,6 +273,8 @@ mod tests_overlay;
 mod tests_picker;
 #[cfg(test)]
 mod tests_script;
+#[cfg(test)]
+mod tests_tilt;
 #[cfg(test)]
 mod tests_timerfd;
 #[cfg(test)]

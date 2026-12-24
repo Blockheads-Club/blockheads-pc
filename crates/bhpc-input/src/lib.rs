@@ -22,6 +22,7 @@
 //! | hide-buttons binding (H, not while typing) | [`HostAction::ToggleGameButtons`] |
 //! | push-to-talk bindings (V, B, G, J, not while typing) | [`HostAction::Voice`] down and up (released on focus loss) |
 //! | game controller | see [`pad`]: cursor, touch at the cursor, walking, zoom, pause |
+//! | arrow keys, left stick | besides the above they lean the device: [`InputMapper::acceleration`] is what its accelerometer reads ([`tilt`]) |
 //!
 //! The long press of the game is a held left button; it needs no mapping.
 
@@ -31,6 +32,7 @@ pub mod keymap;
 mod mapper;
 pub mod pad;
 pub mod text;
+pub mod tilt;
 
 pub use event::{
     Bindings, EventSink, GuestEvent, HostAction, HostEvent, HostKey, Input, Lifecycle, Mods, MouseButton, Recorder,
@@ -39,8 +41,11 @@ pub use event::{
 pub use grid::Grid;
 pub use mapper::{Config, Geometry, InputMapper};
 pub use pad::{PadAxis, PadButton, PadConfig, PadEvent};
+pub use tilt::{Acceleration, Tilt};
 
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod tests_pad;
+#[cfg(test)]
+mod tests_tilt;
