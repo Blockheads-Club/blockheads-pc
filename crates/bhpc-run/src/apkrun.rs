@@ -52,6 +52,9 @@ pub struct InitConfig {
     pub parallel_guest: bool,
     /// Host folder behind the guest's shared picture folders (camera photos; see `bhpc_vfs::VfsConfig::pictures`).
     pub pictures: Option<PathBuf>,
+    /// The game's time crystal packs are free in its shop (`--free-time-crystals`; see
+    /// `bhpc_jni::Platform::free_time_crystals`).
+    pub free_time_crystals: bool,
 }
 
 /// Whether guest threads run in parallel when nothing says otherwise (`--serial-guest` / `BHPC_PARALLEL_GUEST=0`
@@ -93,6 +96,7 @@ impl InitConfig {
             screen: None,
             parallel_guest: DEFAULT_PARALLEL_GUEST,
             pictures: None,
+            free_time_crystals: false,
         }
     }
 }
@@ -387,6 +391,7 @@ impl Session {
         let mut platform = bhpc_jni::Platform::for_guest(&storage.guest);
         platform.android_id = device_id;
         platform.lan = crate::vfd::host_has_lan();
+        platform.free_time_crystals = cfg.free_time_crystals;
         if let Some((w, h)) = cfg.screen {
             (platform.screen_width, platform.screen_height) = (w, h);
         }

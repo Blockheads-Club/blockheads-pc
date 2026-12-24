@@ -18,7 +18,8 @@ export async function mockTauri(page: Page) {
       keys: { touch: 'Left', pan: 'Right', zoom: 'Wheel', pinch: 'Ctrl+Left', back: 'Esc', fullscreen: 'F11', hide_ui: 'H', chat: 'T', voice_proximity: 'V', voice_channel: 'B', voice_global: 'G', voice_broadcast: 'J' },
       controller: true,
       show_dpad: false,
-      pad_tile_cursor: false
+      pad_tile_cursor: false,
+      free_time_crystals: false
     };
     const saved = {
       ...defaults,

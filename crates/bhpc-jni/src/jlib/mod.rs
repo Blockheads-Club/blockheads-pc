@@ -64,5 +64,9 @@ pub(crate) use apportable::{activity, surface_view};
 pub(crate) use graphics::{bitmap_info, bitmap_info_in, face_in, face_of, Face, BOLD, ITALIC};
 pub use intent::{file_uri, uri_path, ActivityRequest, RESULT_CANCELED, RESULT_OK};
 pub(crate) use lang::thread_object;
+#[cfg(test)]
+pub(crate) use services::Arg;
 pub(crate) use services::Services;
-pub use services::{BILLING_UNAVAILABLE, GAMES_CHECK_MS, GAMES_NOTICE, SERVICE_MISSING, STORE_NOTICE};
+pub use services::{
+    CrystalShop, Purchase, BILLING_UNAVAILABLE, GAMES_CHECK_MS, GAMES_NOTICE, SERVICE_MISSING, STORE_NOTICE,
+};

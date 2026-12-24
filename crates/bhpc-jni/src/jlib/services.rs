@@ -5,6 +5,10 @@
 //!   (`querySkus`, `purchaseObject`, `restoreTransactions`) answers false. Here the setup ends the same way, and a
 //!   product query fails at once (`querySkusResponse(.., error = true)`) instead of never answering, so the native
 //!   StoreKit releases its request. Nothing is ever bought: the store keeps its `...` prices and purchases fail.
+//!   With [`crate::Platform::free_time_crystals`] the store is open instead, for the game's time crystal packs only
+//!   ([`CrystalShop`]): a product query lists the packs it asks for at price 0, and buying one completes at once
+//!   (`purchaseStateDidChange(.., "PURCHASED", ..)`). The game's own shop screen, its thank-you message and its
+//!   crystal bookkeeping then run as after a purchase on a phone; no money, Google account or server is involved.
 //! - **Google Play Games** (`com.apportable.plusgames.PlusGamesManager`). A sign-in (`connect`) fails with
 //!   `SERVICE_MISSING`, as on a device without Play services: `nativeOnConnectionFailed` tells the game, which clears
 //!   its "sign in" setting.
@@ -32,9 +36,97 @@ pub const SERVICE_MISSING: i32 = 1;
 pub const BILLING_UNAVAILABLE: &str =
     "IabResult: Billing service unavailable on device. (response: 3:Billing Unavailable)";
 
+/// `ApportableIAP.purchaseStateDidChange`: peer, notification id (IAB v2), state, product id, quantity, purchase time
+/// (ms), order id, purchase data, signature, start id (IAB v2), request id, purchase token, restored, IAB v3.
+const PURCHASE_STATE_SIG: &str = "(JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;IJLjava/lang/String;\
+                                  Ljava/lang/String;Ljava/lang/String;ILjava/lang/String;Ljava/lang/String;ZZ)V";
+
 const IAP: &str = "com/apportable/iap/ApportableIAP";
 const GAMES: &str = "com/apportable/plusgames/PlusGamesManager";
 const CALLBACK: &str = "com/apportable/HostCallback";
+
+/// The store behind [`crate::Platform::free_time_crystals`]: the game's time crystal packs, each for nothing, and
+/// nothing else the game sells (the double-time upgrade and cloud world credit stay unavailable). What a pack holds
+/// is the game's business; the shop only lists the packs and says "bought".
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CrystalShop;
+
+impl CrystalShop {
+    /// Product ids of the game's time crystal packs.
+    pub const PACKS: [&'static str; 4] = ["crystalsage", "crystalsepoch", "crystalsera", "crystalseon"];
+
+    /// Whether `product` is one of the packs.
+    pub fn sells(product: &str) -> bool {
+        Self::PACKS.contains(&product)
+    }
+
+    /// The answer to a product query for `skus` (product ids joined by commas): Google's `SkuDetails` JSON of the
+    /// packs among them, at price 0. `None` when it asks for no pack.
+    pub fn details(skus: &str) -> Option<String> {
+        let packs: Vec<String> = skus.split(',').map(str::trim).filter(|id| Self::sells(id)).map(Self::sku).collect();
+        (!packs.is_empty()).then(|| format!("[{}]", packs.join(",")))
+    }
+
+    fn sku(id: &str) -> String {
+        format!(
+            r#"{{"productId":"{id}","type":"inapp","price":"0.00","price_amount_micros":"0","price_currency_code":"USD","title":"{id}","description":""}}"#
+        )
+    }
+}
+
+/// One pack handed over by the [`CrystalShop`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Purchase {
+    pub product: String,
+    /// Which purchase of this run it is.
+    pub number: u32,
+    /// When, as Unix time in milliseconds.
+    pub time_ms: u64,
+}
+
+impl Purchase {
+    /// The order id. It is not one of Google's and says so.
+    pub fn order_id(&self) -> String {
+        format!("BHPC-FREE.{}-{}", self.time_ms, self.number)
+    }
+
+    /// The purchase token the game hands back to consume the pack.
+    pub fn token(&self) -> String {
+        format!("bhpc-free-{}-{}", self.time_ms, self.number)
+    }
+
+    /// Google's purchase data JSON (`INAPP_PURCHASE_DATA`) of this purchase by the app `package`.
+    pub fn data(&self, package: &str) -> String {
+        format!(
+            r#"{{"orderId":"{}","packageName":"{package}","productId":"{}","purchaseTime":{},"purchaseState":0,"purchaseToken":"{}"}}"#,
+            self.order_id(),
+            self.product,
+            self.time_ms,
+            self.token()
+        )
+    }
+
+    /// The arguments of the `purchaseStateDidChange` that reports it bought, for the store object with the native
+    /// `peer` and the game's purchase request `request`.
+    pub(crate) fn bought(&self, peer: Value, request: String, package: &str, v3: Value) -> Vec<Arg> {
+        vec![
+            Arg::V(peer),
+            Arg::V(Value::Ref(None)),
+            Arg::S("PURCHASED".into()),
+            Arg::S(self.product.clone()),
+            Arg::V(Value::Int(1)),
+            Arg::V(Value::Long(self.time_ms as i64)),
+            Arg::S(self.order_id()),
+            Arg::S(self.data(package)),
+            Arg::S(String::new()),
+            Arg::V(Value::Int(0)),
+            Arg::S(request),
+            Arg::S(self.token()),
+            Arg::V(Value::Int(0)),
+            Arg::V(v3),
+        ]
+    }
+}
 
 /// An argument of a deferred call: a value, or a string made when the call runs.
 #[derive(Debug, Clone, PartialEq)]
@@ -66,6 +158,8 @@ pub(crate) struct Services {
     /// An `isLoggedIn` after user input: when to tell that achievements are not available (unless a product query
     /// comes first).
     pub games_check: Option<u64>,
+    /// Packs the [`CrystalShop`] has handed over in this run.
+    pub purchases: u32,
 }
 
 impl Vm {
@@ -132,12 +226,41 @@ fn iap_peer(c: &Call) -> Value {
     Value::Long(c.vm.get_field(c.this, "mObject").as_long())
 }
 
+/// The [`CrystalShop`] is open.
+fn shop_open(c: &Call) -> bool {
+    c.vm.platform().free_time_crystals
+}
+
+fn unix_ms() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
+}
+
+/// `purchaseObject(product, type, request)` at the open [`CrystalShop`]: a pack is handed over on the main looper.
+/// False for anything that is not a pack.
+fn buy_pack(c: &Call) -> bool {
+    let Some(product) = c.string(0).filter(|p| CrystalShop::sells(p)) else { return false };
+    let number = {
+        let mut st = c.vm.st();
+        st.services.purchases += 1;
+        st.services.purchases
+    };
+    let purchase = Purchase { product, number, time_ms: unix_ms() };
+    c.vm.log(&format!("in-app billing: free time crystal pack {} ({})", purchase.product, purchase.order_id()));
+    let package = c.vm.platform().package_name.clone();
+    let args =
+        purchase.bought(iap_peer(c), c.string(2).unwrap_or_default(), &package, c.vm.get_field(c.this, "mIabV3"));
+    defer(c.vm, Deferred { recv: None, class: IAP, name: "purchaseStateDidChange", sig: PURCHASE_STATE_SIG, args });
+    true
+}
+
 pub(crate) fn install(vm: &Vm) {
     vm.define(CALLBACK).implements(&["java/lang/Runnable"]).field("id", "I").method("run", "()V", run_deferred);
     vm.define(IAP)
         .field("mObject", "J")
+        .field("mIabV3", "Z")
         .natives(&[
             ("purchaseRequestDidError", "(JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;)V", true),
+            ("purchaseStateDidChange", PURCHASE_STATE_SIG, true),
             ("querySkusResponse", "(JJLjava/lang/String;Z)V", true),
             ("restorePurchasesCompleted", "(J)V", true),
             ("restorePurchasesDidError", "(JLjava/lang/String;)V", true),
@@ -146,19 +269,23 @@ pub(crate) fn install(vm: &Vm) {
         .method("<init>", "(JZ)V", |c| {
             let peer = Value::Long(c.long(0));
             c.vm.set_field(c.this, "mObject", peer);
-            c.vm.log("in-app billing: unavailable (no Google Play billing on PC)");
+            c.vm.set_field(c.this, "mIabV3", Value::Int(c.int(1)));
+            let store = if shop_open(c) { "time crystal packs are free" } else { "unavailable" };
+            c.vm.log(&format!("in-app billing: {store} (no Google Play billing on PC)"));
             defer(
                 c.vm,
                 Deferred { recv: None, class: IAP, name: "setupFinished", sig: "(J)V", args: vec![Arg::V(peer)] },
             );
             void()
         })
-        .method("isBillingSupported", "()Z", |_| boolean(false))
+        .method("isBillingSupported", "()Z", |c| boolean(shop_open(c)))
         .method("areSubscriptionsSupported", "()Z", |_| boolean(false))
         .method("querySkus", "(JLjava/lang/String;)Z", |c| {
             // No message here: the game queries its products by itself (start, back to the menu).
             c.vm.st().services.games_check = None;
             let (peer, request) = (iap_peer(c), Value::Long(c.long(0)));
+            let packs = c.string(1).filter(|_| shop_open(c)).and_then(|skus| CrystalShop::details(&skus));
+            let failed = packs.is_none();
             defer(
                 c.vm,
                 Deferred {
@@ -169,19 +296,22 @@ pub(crate) fn install(vm: &Vm) {
                     args: vec![
                         Arg::V(peer),
                         Arg::V(request),
-                        Arg::S(BILLING_UNAVAILABLE.into()),
-                        Arg::V(Value::Int(1)),
+                        Arg::S(packs.unwrap_or(BILLING_UNAVAILABLE.into())),
+                        Arg::V(Value::Int(failed.into())),
                     ],
                 },
             );
             boolean(true)
         })
         .method("purchaseObject", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Z", |c| {
+            if shop_open(c) && buy_pack(c) {
+                return boolean(true);
+            }
             c.vm.notice(STORE_NOTICE);
             boolean(false)
         })
         .method("restoreTransactions", "()Z", |_| boolean(false))
-        .method("consumePurchase", "(Ljava/lang/String;)Z", |_| boolean(false))
+        .method("consumePurchase", "(Ljava/lang/String;)Z", |c| boolean(shop_open(c)))
         .method("confirmNotification", "(Ljava/lang/String;I)V", |_| void())
         .method("handleActivityResult", "(IILandroid/content/Intent;)Z", |_| boolean(false));
     vm.define(GAMES)

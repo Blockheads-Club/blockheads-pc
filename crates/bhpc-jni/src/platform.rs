@@ -253,6 +253,9 @@ pub struct Platform {
     /// The host is on a local network (a non-loopback IPv4 interface is up): `Reachability` then reports
     /// WiFi and the game offers LAN hosting and joining.
     pub lan: bool,
+    /// The store hands out the game's time crystal packs for nothing (`bhpc-run --free-time-crystals`, see
+    /// `jlib::services`). Off: there is no store, as on a device without Google Play billing.
+    pub free_time_crystals: bool,
 }
 
 impl Default for Platform {
@@ -280,6 +283,7 @@ impl Default for Platform {
             obb_dir: format!("{base}/obb"),
             apk_path: String::new(),
             lan: true,
+            free_time_crystals: false,
         }
     }
 }

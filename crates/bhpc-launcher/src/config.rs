@@ -31,6 +31,10 @@ pub struct LaunchConfig {
     /// The controller cursor moves tile by tile in a world instead of gliding (`bhpc-run --pad-tile-cursor`).
     #[serde(default)]
     pub pad_tile_cursor: bool,
+    /// The time crystal packs on the game's "Buy Time Crystals" screen cost nothing (`bhpc-run
+    /// --free-time-crystals`). Off: they cannot be bought, since there is no store on PC.
+    #[serde(default)]
+    pub free_time_crystals: bool,
     /// Voice chat: the microphone and the master volume.
     #[serde(default)]
     pub voice: VoiceOptions,
@@ -94,6 +98,7 @@ impl LaunchConfig {
             controller: true,
             show_dpad: false,
             pad_tile_cursor: false,
+            free_time_crystals: false,
             voice: VoiceOptions::default(),
         }
     }
@@ -164,6 +169,7 @@ impl LaunchConfig {
     /// `--ui-scale F` (when not 1), `--game-speed F` (when not 1),
     /// `--no-controller` (when controllers are off), `--hide-dpad` (when the game's D-pad is not to show),
     /// `--pad-tile-cursor` (when the controller cursor moves tile by tile),
+    /// `--free-time-crystals` (when the game's time crystal packs are free),
     /// `--serial-guest` (when the game's threads may not run in parallel), `--voice-master N` (when not 100),
     /// `--mic-device NAME` (when one is chosen) and a `--bind ACTION=BINDING` for every key binding that is not the
     /// default.
@@ -188,6 +194,7 @@ impl LaunchConfig {
             (!self.show_dpad, "--hide-dpad"),
             (!self.window.parallel_threads, "--serial-guest"),
             (self.pad_tile_cursor, "--pad-tile-cursor"),
+            (self.free_time_crystals, "--free-time-crystals"),
         ] {
             if on {
                 a.push(flag.to_string());

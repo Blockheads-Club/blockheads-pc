@@ -64,6 +64,10 @@ files under `DIR/tmp`; they persist between runs. Delete the directory to start 
   the game); this has not been investigated.
 - Some Java services are still stubs and answer 0/null (notifications, news client, in-app purchases, ad and
   analytics SDKs); the end-of-run report lists the ones the game called.
+- There is no store on PC, so the packs on the game's Buy Time Crystals screen show `...` and cannot be bought.
+  **Settings > Game & data > Free time crystal packs** (`bhpc-run --free-time-crystals`, off by default) makes them
+  cost nothing: the screen lists them at 0.00 and a click adds the pack's crystals as a purchase on a phone would.
+  The double-time upgrade and cloud world credit still cannot be bought.
 - The on-screen keyboard is replaced by host text input.
 - The game's screen follows the window's size and aspect (no bars). How big the world and interface are is the
   launcher's "Game zoom" (`--zoom`): `phone` (default) gives the game a phone's 375 points on the short side (667x375

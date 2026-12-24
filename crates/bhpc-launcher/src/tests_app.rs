@@ -169,6 +169,7 @@ fn run_args_and_config_expansion() {
     c.window.parallel_threads = false;
     c.show_dpad = true;
     c.pad_tile_cursor = true;
+    c.free_time_crystals = true;
     assert_eq!(
         c.run_args()[4..],
         [
@@ -183,13 +184,15 @@ fn run_args_and_config_expansion() {
             "--show-fps",
             "--no-controller",
             "--serial-guest",
-            "--pad-tile-cursor"
+            "--pad-tile-cursor",
+            "--free-time-crystals"
         ]
     );
     c.controller = true;
     c.window.parallel_threads = true;
     c.show_dpad = false;
     c.pad_tile_cursor = false;
+    c.free_time_crystals = false;
     // Voice chat: the master volume when not 100 %, the microphone when one is chosen.
     c.voice.master = 150;
     c.voice.mic_device = Some("USB Mic".into());
