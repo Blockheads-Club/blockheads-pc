@@ -361,9 +361,14 @@ mod unix {
         let (prog, args) = sh("echo boom; exit 3");
         s.start(&prog, &args, &[]).unwrap();
         let snap = until_done(&mut s, true);
-        assert_eq!((snap.state, snap.exit_code), (GameState::Crashed, Some(3)));
+        assert_eq!((snap.state, snap.exit_code, snap.data_in_use), (GameState::Crashed, Some(3), false));
         // A crash stays a crash even when the file is gone.
         assert_eq!(s.poll(0, false).state, GameState::Crashed);
+        // The runner's exit code for a data folder another game uses is told apart from a crash of the game.
+        let (prog, args) = sh(&format!("exit {}", crate::instance::DATA_IN_USE_EXIT));
+        s.start(&prog, &args, &[]).unwrap();
+        let snap = until_done(&mut s, true);
+        assert_eq!((snap.state, snap.data_in_use), (GameState::Crashed, true));
         let (prog, args) = sh("kill -SEGV $$");
         s.start(&prog, &args, &[]).unwrap();
         let snap = until_done(&mut s, true);

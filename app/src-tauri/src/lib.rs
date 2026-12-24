@@ -488,8 +488,31 @@ fn save_log(app: State<'_, App>, path: String) -> Res<()> {
 /// Smallest launcher window (logical pixels): the size it opens at, as minWidth/minHeight in tauri.conf.json.
 const MIN_SIZE: (f64, f64) = (1100.0, 760.0);
 
+/// One launcher at a time: a second start hands its link to the running one, brings that one's window back (it may
+/// sit in the tray) and ends before it opens anything. The plugin has to be the first one registered for that.
+/// Development builds stay out of it, so they run next to an installed launcher; the data folder is guarded by a
+/// lock of its own either way (`bhpc_launcher::instance`).
+fn single_instance(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry> {
+    if cfg!(debug_assertions) {
+        return builder;
+    }
+    builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| second_start(app, &args)))
+}
+
+/// The running launcher was started again with `args` (the program first).
+fn second_start(app: &AppHandle, args: &[String]) {
+    let state = app.state::<App>();
+    if let Some(uri) = ops::open_uri_arg(args.get(1..).unwrap_or_default()) {
+        *state.open_uri.lock().unwrap_or_else(|e| e.into_inner()) = Some(uri);
+    }
+    // Until the main window is up the splash is what shows; `main_ready` brings the window when it is time.
+    if state.revealed.load(Ordering::SeqCst) {
+        tray::show_main(app);
+    }
+}
+
 pub fn run() {
-    let app = updater::init(tauri::Builder::default())
+    let app = updater::init(single_instance(tauri::Builder::default()))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .manage(App::default())

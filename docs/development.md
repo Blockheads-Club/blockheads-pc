@@ -87,7 +87,7 @@ Useful flags (all optional):
 
 | Flag | Effect |
 |---|---|
-| `--data-dir DIR` | where saves and settings live (see below) |
+| `--data-dir DIR` | where saves and settings live (see below); one game at a time per folder, a second one exits with code 4 |
 | `--window WxH` | window size, for example `--window 1280x960` |
 | `--seconds N` | quit after N seconds |
 | `--shot FILE.png` with `--shot-at N` | save a screenshot of swap N (and `FILE-first.png` of the first frame); `--exit-after-shot` quits afterwards |

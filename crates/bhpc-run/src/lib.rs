@@ -43,6 +43,7 @@ pub mod voicenet;
 pub mod weapons;
 
 use bhpc_cpu::{Cpu, CpuError, CpuOptions, Stop};
+use bhpc_launcher::instance::{LockError, DATA_IN_USE_EXIT};
 use bhpc_loader::{Linker, LoadError};
 use bhpc_mem::{GuestHeap, GuestMemory, MemError};
 use std::fmt;
@@ -80,6 +81,8 @@ pub enum RunError {
     /// In-window mode (`--embed`) could not get a GL context without a window of its own; the launcher then falls
     /// back to a separate game window.
     EmbedUnavailable(String),
+    /// The data folder could not be taken for this game: another one uses it, as a rule.
+    DataLock(LockError),
 }
 
 impl RunError {
@@ -87,6 +90,7 @@ impl RunError {
     pub fn exit_code(&self) -> u8 {
         match self {
             RunError::EmbedUnavailable(_) => bhpc_launcher::embed::EMBED_UNAVAILABLE_EXIT as u8,
+            RunError::DataLock(LockError::InUse(_)) => DATA_IN_USE_EXIT as u8,
             _ => 1,
         }
     }
@@ -106,6 +110,7 @@ impl fmt::Display for RunError {
             RunError::Guest(s) => write!(f, "guest stopped: {s}"),
             RunError::Watchdog { pc, lr } => write!(f, "watchdog expired at pc {pc:#010x} (lr {lr:#010x})"),
             RunError::EmbedUnavailable(e) => write!(f, "[embed] unavailable: {e}"),
+            RunError::DataLock(e) => write!(f, "{e}"),
         }
     }
 }
@@ -141,6 +146,11 @@ impl From<bhpc_vfs::VfsError> for RunError {
 impl From<bhpc_jni::JniError> for RunError {
     fn from(e: bhpc_jni::JniError) -> Self {
         RunError::Jni(e)
+    }
+}
+impl From<LockError> for RunError {
+    fn from(e: LockError) -> Self {
+        RunError::DataLock(e)
     }
 }
 impl From<LoadError> for RunError {

@@ -4,6 +4,7 @@
 use crate::{new_env_with, RunError};
 use bhpc_bionic::{histogram, lock, Hle, Shared};
 use bhpc_cpu::{Cpu, Stop, ThunkTable};
+use bhpc_launcher::instance::DataLock;
 use bhpc_launcher::progress::{report, Phase};
 use bhpc_loader::apk::{Apk, Release};
 use bhpc_loader::init::{
@@ -317,6 +318,8 @@ pub struct Session {
     pub platform: bhpc_jni::Platform,
     /// Index range of this APK's modules in `linker.modules()`.
     pub range: std::ops::Range<usize>,
+    /// Keeps every other game off the data folder while this one lives.
+    _data_lock: DataLock,
 }
 
 impl Session {
@@ -349,6 +352,7 @@ impl Session {
         report(Phase::Apk, 1, 1);
         let dirs = data_dirs(cfg.data_dir.as_deref(), DataDirs::platform_default());
         dirs.create_all()?;
+        let data_lock = DataLock::acquire(&dirs.root)?;
         let device_id = bhpc_jni::platform::device_id(&dirs.root, std::env::var("BHPC_ANDROID_ID").ok().as_deref());
         let mut vcfg = VfsConfig::new(&cfg.apk, dirs);
         vcfg.package = cfg.package.clone();
@@ -410,7 +414,17 @@ impl Session {
             .flat_map(|m| m.exports.iter().filter(|(n, _)| n.starts_with("Java_")).map(|(n, a)| (n.clone(), *a)))
             .collect();
         jni.vm.set_symbol_resolver(move |n| natives.get(n).copied());
-        Ok(Session { cpu, st, linker, jni, release, host_libs: summary.host_libs, platform, range: summary.range })
+        Ok(Session {
+            cpu,
+            st,
+            linker,
+            jni,
+            release,
+            host_libs: summary.host_libs,
+            platform,
+            range: summary.range,
+            _data_lock: data_lock,
+        })
     }
 
     /// Run every constructor in dependency order.

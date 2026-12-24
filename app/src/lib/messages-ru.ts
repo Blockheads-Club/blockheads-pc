@@ -360,6 +360,8 @@ export const ru: Record<BaseKey, string> = {
   'load.errStep': 'Остановилось на этапе',
   'load.errBody': 'Код игры завершился с ошибкой. Журнал сохранён.',
   'load.errStalled': 'Игра не отвечала минуту и была остановлена.',
+  'load.inUseTitle': 'Игра уже запущена',
+  'load.inUseBody': 'Папку данных использует другая копия игры. Закройте её и повторите попытку.',
   'load.logLabel': 'Последние строки журнала',
   'load.escHint': 'отмена',
   'load.backHome': 'На главную',

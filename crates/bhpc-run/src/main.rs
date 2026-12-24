@@ -151,7 +151,7 @@ fn run_apk(args: &[String], stdout: &mut dyn std::io::Write, stderr: &mut dyn st
         }
         Err(e) => {
             let _ = writeln!(stderr, "bhpc-run: {e}");
-            1
+            e.exit_code()
         }
     }
 }
@@ -488,10 +488,17 @@ mod tests {
         assert!(std::path::Path::new(&trace).exists());
         // A constructor that dies gives exit code 1 and a diagnosis.
         let (bad, dir2) = apk_with(&[0xE7F0_00F0]);
+        let data2 = dir2.join("data").to_string_lossy().to_string();
         let (mut o, mut e) = (Vec::new(), Vec::new());
-        let args = s(&["--apk", &bad.to_string_lossy(), "--init-only", "--force"]);
+        let args = s(&["--apk", &bad.to_string_lossy(), "--init-only", "--force", "--data-dir", &data2]);
         assert_eq!(run(&args, &mut o, &mut e), 1);
         assert!(String::from_utf8(o).unwrap().contains("FAILED libApplication.so"));
+        // A data folder another game uses is refused with an exit code of its own.
+        let held = bhpc_launcher::instance::DataLock::acquire(std::path::Path::new(&data2));
+        let (mut o, mut e) = (Vec::new(), Vec::new());
+        assert_eq!(i32::from(run(&args, &mut o, &mut e)), bhpc_launcher::instance::DATA_IN_USE_EXIT);
+        assert!(String::from_utf8_lossy(&e).contains("bhpc-run: another copy of the game is already using"));
+        assert!(held.is_ok() && o.is_empty());
         // Without --force the unknown build is refused.
         let (mut o, mut e) = (Vec::new(), Vec::new());
         assert_eq!(run(&s(&["--apk", &bad.to_string_lossy(), "--init-only"]), &mut o, &mut e), 1);
