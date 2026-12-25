@@ -9,10 +9,18 @@
   import Button from '../ui/Button.svelte';
   import Icon from '../ui/Icon.svelte';
   import Row from '../ui/Row.svelte';
+  import SelectField from '../ui/SelectField.svelte';
   import Toggle from '../ui/Toggle.svelte';
 
   const a = $derived(store.apk);
   const cfg = $derived(store.config);
+  const BACKUP_MINUTES = [0, 2, 5, 10, 30];
+  const backupMinutes = $derived(cfg?.world_backup_minutes ?? 5);
+  /** The offered intervals, and a hand-edited value from launcher.toml when it is none of those. */
+  const backupChoices = $derived.by(() => {
+    const values = BACKUP_MINUTES.includes(backupMinutes) ? BACKUP_MINUTES : [...BACKUP_MINUTES, backupMinutes].sort((a, b) => a - b);
+    return values.map((n) => ({ value: String(n), label: n === 0 ? t('set.backupOff') : t('set.backupEvery', { n }) }));
+  });
   onMount(() => void store.refreshDataSize());
 </script>
 
@@ -34,6 +42,15 @@
   <Row id="set-data-folder" first title={t('set.dataLead')} hint={`${cfg?.data_dir ?? ''}${store.dataSize !== null ? ` · ${bytes(store.dataSize)}` : ''}`} mono>
     <Button size="sm" icon="folder" onclick={() => store.openDataFolder()}>{t('set.open')}</Button>
     <Button size="sm" variant="ghost" onclick={() => store.moveData()}>{t('set.move')}</Button>
+  </Row>
+  <Row id="set-data-backup" title={t('set.backup')} hint={t('set.backupHint')}>
+    <SelectField
+      label={t('set.backup')}
+      hideLabel
+      value={String(backupMinutes)}
+      options={backupChoices}
+      onchange={(v) => store.patchConfig((c) => (c.world_backup_minutes = Number(v)))}
+    />
   </Row>
 </SettingsGroup>
 

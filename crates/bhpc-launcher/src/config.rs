@@ -34,10 +34,18 @@ pub struct LaunchConfig {
     /// Voice chat: the microphone and the master volume.
     #[serde(default)]
     pub voice: VoiceOptions,
+    /// One spare copy of every world is refreshed this often while the game runs, in minutes; 0: never
+    /// (`bhpc-run --backup-minutes N`).
+    #[serde(default = "backup_minutes")]
+    pub world_backup_minutes: u32,
 }
 
 fn on() -> bool {
     true
+}
+
+fn backup_minutes() -> u32 {
+    5
 }
 
 /// Voice chat settings of the launcher (personal, on this device: the server never learns them).
@@ -94,6 +102,7 @@ impl LaunchConfig {
             controller: true,
             show_dpad: false,
             pad_tile_cursor: false,
+            world_backup_minutes: backup_minutes(),
             voice: VoiceOptions::default(),
         }
     }
@@ -165,7 +174,7 @@ impl LaunchConfig {
     /// `--no-controller` (when controllers are off), `--hide-dpad` (when the game's D-pad is not to show),
     /// `--pad-tile-cursor` (when the controller cursor moves tile by tile),
     /// `--serial-guest` (when the game's threads may not run in parallel), `--voice-master N` (when not 100),
-    /// `--mic-device NAME` (when one is chosen) and a `--bind ACTION=BINDING` for every key binding that is not the
+    /// `--mic-device NAME` (when one is chosen), `--backup-minutes N` (when worlds are backed up) and a `--bind ACTION=BINDING` for every key binding that is not the
     /// default.
     pub fn run_args(&self) -> Vec<String> {
         let mut a = vec![
@@ -210,6 +219,9 @@ impl LaunchConfig {
         }
         if let Some(d) = self.voice.mic_device.as_ref().filter(|d| !d.is_empty()) {
             a.extend(["--mic-device".to_string(), d.clone()]);
+        }
+        if self.world_backup_minutes > 0 {
+            a.extend(["--backup-minutes".to_string(), self.world_backup_minutes.to_string()]);
         }
         a.extend(self.keys.bind_flags());
         a

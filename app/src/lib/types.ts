@@ -56,6 +56,8 @@ export interface LaunchConfig {
   show_dpad?: boolean;
   /** The controller cursor moves tile by tile in a world (off by default). Missing in configurations from before it. */
   pad_tile_cursor?: boolean;
+  /** Minutes between two backups of the worlds while the game runs; 0: never. Missing in configurations from before it. */
+  world_backup_minutes?: number;
   /** Voice chat: master volume and microphone. Missing in configurations from before it. */
   voice?: VoiceOptions;
 }

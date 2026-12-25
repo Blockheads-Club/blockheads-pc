@@ -25,6 +25,9 @@ fn run(args: &[String], stdout: &mut dyn std::io::Write, stderr: &mut dyn std::i
 type Measure<'a> = &'a dyn Fn(u32) -> Result<bench::ThunkTiming, bhpc_run::RunError>;
 
 fn run_with(args: &[String], stdout: &mut dyn std::io::Write, stderr: &mut dyn std::io::Write, measure: Measure) -> u8 {
+    if args.first().is_some_and(|a| a == "backups") {
+        return bhpc_run::backupcli::Cli::run(&args[1..], stdout, stderr);
+    }
     if args.iter().any(|a| a == "--apk") {
         return run_apk(args, stdout, stderr);
     }
@@ -100,7 +103,7 @@ fn run_with(args: &[String], stdout: &mut dyn std::io::Write, stderr: &mut dyn s
             }
         }
         _ => {
-            let _ = writeln!(stderr, "usage: bhpc-run <file.so> [--entry SYMBOL] [--trace-thunks] [--watchdog CYCLES] [--trace-pc FILE] | --bench-thunk [N] | --list-mics");
+            let _ = writeln!(stderr, "usage: bhpc-run <file.so> [--entry SYMBOL] [--trace-thunks] [--watchdog CYCLES] [--trace-pc FILE] | --bench-thunk [N] | --list-mics | backups [now | restore NAME]");
             2
         }
     }
@@ -216,6 +219,7 @@ fn play_apk(args: &[String], init: bhpc_run::apkrun::InitConfig, stderr: &mut dy
         });
     }
     cfg.control = args.iter().any(|a| a == "--control");
+    cfg.backup_every = bhpc_run::backup::every_from_args(args);
     cfg.shot = opt(args, "--shot").map(Into::into);
     if let Some(n) = opt(args, "--shot-at").and_then(|v| v.parse().ok()) {
         cfg.shot_at = n;
@@ -332,6 +336,14 @@ mod tests {
 
     fn s(v: &[&str]) -> Vec<String> {
         v.iter().map(|x| x.to_string()).collect()
+    }
+
+    #[test]
+    fn the_backup_command_line_is_handed_on() {
+        let dir = std::env::temp_dir().join(format!("bhpc-main-backups-{}", std::process::id()));
+        let (mut o, mut e) = (Vec::new(), Vec::new());
+        assert_eq!(run(&s(&["backups", "--data-dir", &dir.to_string_lossy()]), &mut o, &mut e), 0);
+        assert!(String::from_utf8(o).unwrap().starts_with("no backups yet in "));
     }
 
     #[test]

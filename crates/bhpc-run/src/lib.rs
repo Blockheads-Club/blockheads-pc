@@ -2,6 +2,8 @@
 
 pub mod apkrun;
 pub mod aspect;
+pub mod backup;
+pub mod backupcli;
 pub mod bench;
 #[cfg(feature = "play")]
 pub mod blocks;
@@ -19,6 +21,7 @@ pub mod hang;
 pub mod input;
 #[cfg(feature = "play")]
 pub mod items;
+pub mod lmdbcheck;
 pub mod mainq;
 pub mod mktimer;
 pub mod mmapio;
@@ -239,6 +242,8 @@ mod tests;
 #[cfg(test)]
 mod tests_aspect;
 #[cfg(test)]
+mod tests_backup;
+#[cfg(test)]
 mod tests_desktop;
 #[cfg(test)]
 mod tests_dl;
@@ -254,6 +259,8 @@ mod tests_gamespeed;
 mod tests_gameui;
 #[cfg(test)]
 mod tests_input;
+#[cfg(test)]
+mod tests_lmdbcheck;
 #[cfg(test)]
 mod tests_mktimer;
 #[cfg(test)]

@@ -78,6 +78,26 @@ describe('Settings > game, graphics, audio, language', () => {
     expect(screen.getByText('The Blockheads (unknown build)')).toBeVisible();
   });
 
+  it('chooses how often worlds are backed up, every 5 minutes for older configurations', async () => {
+    const old = makeConfig();
+    delete (old as Partial<typeof old>).world_backup_minutes;
+    store.config = old;
+    const { unmount } = render(SettingsGame);
+    const every = screen.getByLabelText('Back up worlds') as HTMLSelectElement;
+    expect(every.value).toBe('5');
+    expect([...every.options].map((o) => o.text)).toEqual(['Off', 'Every 2 minutes', 'Every 5 minutes', 'Every 10 minutes', 'Every 30 minutes']);
+    await fireEvent.change(every, { target: { value: '0' } });
+    await waitFor(() => expect(mock.api.saveConfig).toHaveBeenCalledWith(expect.objectContaining({ world_backup_minutes: 0 })));
+    unmount();
+    store.config = makeConfig({ world_backup_minutes: 7 });
+    render(SettingsGame);
+    const edited = screen.getByLabelText('Back up worlds') as HTMLSelectElement;
+    expect([...edited.options].map((o) => o.value)).toEqual(['0', '2', '5', '7', '10', '30']);
+    for (const q of ['backup', 'yedek', 'резерв', 'сақтық']) {
+      expect(searchSettings(q).map((s) => s.id), q).toContain('set-data-backup');
+    }
+  });
+
   it('saves graphics, audio, language and theme right away', async () => {
     render(SettingsGraphics);
     await fireEvent.click(screen.getByRole('radio', { name: 'Fullscreen' }));

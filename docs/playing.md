@@ -53,6 +53,18 @@ Into the data directory: `--data-dir DIR`, or by default `$XDG_DATA_HOME/blockhe
 (`~/.local/share/blockheads-pc`). Worlds and settings are under `DIR/home`, caches under `DIR/cache`, temporary
 files under `DIR/tmp`; they persist between runs. Delete the directory to start from scratch.
 
+## World backups
+
+The launcher's **Back up worlds** setting (Settings, Game and data; `bhpc-run --backup-minutes N`) keeps one spare
+copy of every world, and of the list of worlds, in `DIR/backups`. It refreshes the copies every few minutes while
+the game runs and once more when the game closes; only worlds that changed are copied. A copy is checked before it
+replaces the previous one, so a world whose database got damaged keeps its last good copy, and the log says
+`[backup] saves/<world>: no new backup: ...`.
+
+To put a copy back, quit the game and run `bhpc-run backups restore NAME`. `bhpc-run backups` lists the names and
+`bhpc-run backups now` makes the copies at once; add `--data-dir DIR` when the data folder is not the default one.
+The world a restore replaces is not deleted: it moves to `DIR/backups/saves/<world>.replaced`.
+
 ## Known issues
 
 - The game itself has been played on x86_64 Linux; the other hosts pass the same build and test suites in CI (which

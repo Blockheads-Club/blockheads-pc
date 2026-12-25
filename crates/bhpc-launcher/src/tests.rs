@@ -200,6 +200,7 @@ fn old_window_tables_get_the_new_defaults() {
     assert!(c.controller, "controllers are on unless switched off");
     assert!(!c.show_dpad, "the game's D-pad is hidden unless switched on");
     assert!(!c.pad_tile_cursor, "the controller cursor glides unless switched on");
+    assert_eq!(c.world_backup_minutes, 5, "worlds are backed up unless switched off");
     assert_eq!(c.keys.hide_ui.to_string(), "H");
     assert_eq!(crate::window::FpsPosition::TopLeft.flag(), "tl");
     let mut c = LaunchConfig::new("a", "d");
@@ -211,7 +212,9 @@ fn old_window_tables_get_the_new_defaults() {
     c.controller = false;
     c.show_dpad = true;
     c.pad_tile_cursor = true;
+    c.world_backup_minutes = 10;
     let text = c.to_toml();
+    assert!(text.contains("world_backup_minutes = 10"), "{text}");
     assert!(text.contains("pad_tile_cursor = true"), "{text}");
     assert!(text.contains("controller = false"), "{text}");
     assert!(text.contains("show_dpad = true") && !text.contains("show_game_buttons"), "{text}");
