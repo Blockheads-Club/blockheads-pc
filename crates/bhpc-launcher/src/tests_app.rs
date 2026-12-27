@@ -155,9 +155,13 @@ fn run_args_and_config_expansion() {
             "--fps-limit",
             "60",
             "--unlock-fps",
-            "--hide-dpad"
+            "--hide-dpad",
+            "--backup-minutes",
+            "5"
         ]
     );
+    c.world_backup_minutes = 0;
+    assert_eq!(c.run_args().last().map(String::as_str), Some("--hide-dpad"), "no backups when switched off");
     c.force = true;
     c.window.fullscreen = true;
     c.window.vsync = false;

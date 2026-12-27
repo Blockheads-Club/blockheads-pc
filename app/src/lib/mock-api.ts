@@ -15,6 +15,7 @@ export function makeConfig(over: Partial<LaunchConfig> = {}): LaunchConfig {
     controller: true,
     show_dpad: false,
     pad_tile_cursor: false,
+    world_backup_minutes: 5,
     voice: { master: 100, mic_device: null },
     ...over
   };

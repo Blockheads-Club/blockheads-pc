@@ -242,6 +242,14 @@ Umbrella rules: `../AGENTS.md`.
   in the blockhead drawing function at `libApplication.so + 0xc00780`, 1.7.6). Held items are only drawn while used.
   e2e: `scripts/e2e-native.sh` (the world is random: the script digs on four sides and checks the skin by pixels).
 
+## World backups
+- `bhpc-run/src/backup.rs` (covered; thread started by play.rs for `--backup-minutes N`, the launcher's
+  `world_backup_minutes`) keeps one copy of each `saves/<world>` and of `game_db` in `<data dir>/backups`;
+  `bhpc-run backups [now | restore NAME]` is `backupcli.rs`. The game commits to LMDB about once a second, so a
+  `data.mdb` is copied until its two meta pages are the same before and after, and `lmdbcheck.rs` walks the copy
+  (32-bit LMDB layout: 12-byte page header, 28-byte `MDB_db`) before it replaces the kept one. Never copy a live
+  `data.mdb` any other way, and never open the game's databases with a host LMDB while the game runs.
+
 ## Frame watchdog (hang reports)
 - Play mode logs `[hang]` lines when no frame was presented for 10 s (`bhpc-run/src/hang.rs`): every guest thread's
   last place from `bhpc_bionic::spots` (waiting in a scheduler wait, left one = host code, or running guest code at a

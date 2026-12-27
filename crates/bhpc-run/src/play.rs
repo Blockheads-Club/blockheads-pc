@@ -120,6 +120,8 @@ pub struct PlayConfig {
     pub open_uri: Option<String>,
     /// A game in a window of its own listens to the launcher on stdin (`--control`): today `mods-reload` only.
     pub control: bool,
+    /// Back the worlds up this often while the game runs (`--backup-minutes N`, see `backup`).
+    pub backup_every: Option<Duration>,
 }
 
 impl PlayConfig {
@@ -162,6 +164,7 @@ impl PlayConfig {
             embed: None,
             open_uri: None,
             control: false,
+            backup_every: None,
         }
     }
 }
@@ -1023,6 +1026,10 @@ fn boot(
     });
     let (shot, shot_at, check_gl) = (cfg.shot.clone(), cfg.shot_at, cfg.check_gl);
     let (fps_limit, fps_hud, lang) = (cfg.fps_limit, cfg.show_fps.then_some(cfg.fps_position), cfg.lang);
+    let backups = cfg.backup_every.map(|every| {
+        let dirs = crate::apkrun::data_dirs(icfg.data_dir.as_deref(), bhpc_vfs::DataDirs::platform_default());
+        crate::backup::BackupLoop::start(crate::backup::WorldBackups::for_data(&dirs), every)
+    });
     let mut sess = Session::open_setup(&icfg, Box::new(std::io::stdout()), None, &mut |cpu, st| {
         cpu.table().set_stats(std::env::var_os("BHPC_THUNK_STATS").is_some());
         let primary = window
@@ -1311,7 +1318,11 @@ fn boot(
         report.stop = why;
         report.backtrace.clear();
     }
-    Ok(finish(sess, &gles, report, flags, cfg, &blocks))
+    let report = finish(sess, &gles, report, flags, cfg, &blocks);
+    if let Some(backups) = backups {
+        backups.finish();
+    }
+    Ok(report)
 }
 
 /// What the Android UI thread needs (moved into its start routine).
